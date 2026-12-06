@@ -1,0 +1,16 @@
+{
+  "name": "Vitorio Gas Blender App",
+  "short_name": "Vito Gas Blender",
+  "description": "Calculadora de trasvases y mezclas de gases para buceo técnico.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1620",
+  "theme_color": "#0b1620",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
