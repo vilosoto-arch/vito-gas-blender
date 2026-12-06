@@ -57,8 +57,44 @@
     filas.push(fila(`EAD ${donde}`, m0(x.ead)));
     const lim = Mezclas.profundidadParaEND(m, endMax, o2narc);
     filas.push(fila(`Prof. máx. con END ≤ ${f(endMax)} m`, Number.isFinite(lim) ? `${f(Math.floor(lim))} m` : "—"));
+
+    // Densidad del gas
+    const gL = (r) => `${r.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} g/L`;
+    const notaDens = { ok: "", ojo: " ⚠ alta", mal: " ✗ excesiva" };
+    const filaDens = (txt, Dx) => {
+      const r = Mezclas.densidad(m, Dx), n = Mezclas.nivelDensidad(r);
+      return fila(txt, gL(r) + notaDens[n], n === "ok" ? "" : n);
+    };
+    filas.push(filaDens(`Densidad a la MOD (${f(Math.floor(mod14))} m)`, mod14));
+    if (conD) filas.push(filaDens(`Densidad a ${f(D)} m`, D));
+    const dRec = Mezclas.profundidadParaDensidad(m, Mezclas.DENSIDAD_RECOMENDADA);
+    const dMax = Mezclas.profundidadParaDensidad(m, Mezclas.DENSIDAD_MAXIMA);
+    filas.push(fila("Prof. máx. 5,2 / 6,2 g/L", `${f(Math.floor(dRec))} / ${f(Math.floor(dMax))} m`));
+
     return `<div class="buceo">${filas.join("")}
-      <small>END ${o2narc ? "con el O₂ como narcótico" : "contando solo el N₂"} (se cambia en ⚙︎). EAD: para la descompresión, equivale al aire.</small></div>`;
+      <small>END ${o2narc ? "con el O₂ como narcótico" : "contando solo el N₂"} (se cambia en ⚙︎). EAD: para la descompresión, equivale al aire.
+      Densidad: recomendado hasta 5,2 g/L, máximo 6,2 g/L (cuanto más denso, más cuesta respirar y más CO₂ se retiene).</small>
+      ${tablaProfundidad(m, Math.max(mod16, dMax, conD ? D : 0))}</div>`;
+  }
+
+  /** Tabla desplegable: ppO2, densidad y END cada pocos metros hasta pasar el límite. */
+  function tablaProfundidad(m, hasta) {
+    const tope = Math.min(150, Math.ceil(hasta / 5) * 5 + 5);
+    const paso = tope > 90 ? 10 : 5;
+    const ppClase = (pp) => (pp > 1.6 || pp < 0.16 ? "rojo" : pp > 1.4 ? "amarillo" : "");
+    const dClase = { ok: "", ojo: "amarillo", mal: "rojo" };
+    const filas = [];
+    for (let D = paso; D <= tope; D += paso) {
+      const x = Mezclas.aProfundidad(m, D, o2narc);
+      const pp = Math.round(x.ppO2 * 100) / 100;
+      filas.push(`<tr><td>${D} m</td>
+        <td class="${ppClase(pp)}">${pp.toLocaleString("es-ES", { minimumFractionDigits: 2 })}</td>
+        <td class="${dClase[Mezclas.nivelDensidad(x.densidad)]}">${x.densidad.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
+        <td>${f(Math.max(0, Math.round(x.end)))} m</td></tr>`);
+    }
+    return `<details class="porProf"><summary>Ver según profundidad</summary>
+      <table><tr><th>Prof.</th><th>ppO₂</th><th>g/L</th><th>END</th></tr>${filas.join("")}</table>
+      <small>Amarillo: ppO₂ &gt; 1,4 o densidad &gt; 5,2. Rojo: ppO₂ &gt; 1,6 o &lt; 0,16, o densidad &gt; 6,2.</small></details>`;
   }
 
   // ---------- Pestañas Trasvases / Mezclas ----------
@@ -66,10 +102,13 @@
   function pintarModulo() {
     el("modTrasvases").hidden = modulo !== "trasvases";
     el("modMezclas").hidden = modulo !== "mezclas";
+    el("modCostes").hidden = modulo !== "costes";
     el("cargarPredet").style.visibility = modulo === "trasvases" ? "" : "hidden";
-    document.querySelector(".cabecera .sub").textContent = modulo === "trasvases" ? "Calculadora de trasvases" : "Calculadora de mezclas";
+    document.querySelector(".cabecera .sub").textContent =
+      { trasvases: "Calculadora de trasvases", mezclas: "Calculadora de mezclas", costes: "Análisis de costes" }[modulo] || "";
     document.querySelectorAll("#pestanas button").forEach((b) => b.classList.toggle("activa", b.dataset.mod === modulo));
     if (modulo === "mezclas") refrescar();
+    if (modulo === "costes" && window.refrescarCostes) window.refrescarCostes();
   }
   el("pestanas").addEventListener("click", (e) => {
     const m = e.target.closest("button")?.dataset.mod;

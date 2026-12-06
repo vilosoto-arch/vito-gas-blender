@@ -106,10 +106,28 @@ const Mezclas = (() => {
     return factor > 0 ? (endMax + 10) / factor - 10 : Infinity;
   };
 
+  /**
+   * Densidad del gas respirado (g/L). Densidades en superficie de cada gas a 0 °C y 1 atm
+   * (las de las tablas habituales; algo conservadoras con agua más templada):
+   * O2 1,429 · N2 1,251 · He 0,1786.  Densidad = densidad en superficie × presión absoluta.
+   * Referencia (Anthony y Mitchell, 2016): recomendado ≤ 5,2 g/L; máximo 6,2 g/L.
+   */
+  const DENSIDAD_SUP = { o2: 1.429, n2: 1.251, he: 0.1786 };
+  const DENSIDAD_RECOMENDADA = 5.2, DENSIDAD_MAXIMA = 6.2;
+  const densidadSuperficie = (m) => m.o2 * DENSIDAD_SUP.o2 + m.n2 * DENSIDAD_SUP.n2 + m.he * DENSIDAD_SUP.he;
+  const densidad = (m, D) => densidadSuperficie(m) * pAbs(D);
+  /** Profundidad a la que la mezcla alcanza una densidad dada. */
+  const profundidadParaDensidad = (m, rho) => (rho / densidadSuperficie(m) - 1) * 10;
+  /** "ok" | "ojo" (más de lo recomendado) | "mal" (por encima del máximo). Redondeado a décimas, como se lee. */
+  const nivelDensidad = (rho) => {
+    const r = Math.round(rho * 10) / 10;
+    return r > DENSIDAD_MAXIMA ? "mal" : r > DENSIDAD_RECOMENDADA ? "ojo" : "ok";
+  };
+
   /** Datos de buceo de una mezcla a una profundidad. */
   const aProfundidad = (m, D, o2Narcotico = true) => ({
     ppO2: m.o2 * pAbs(D), ppN2: m.n2 * pAbs(D), ppHe: m.he * pAbs(D),
-    end: end(m, D, o2Narcotico), ead: ead(m, D),
+    end: end(m, D, o2Narcotico), ead: ead(m, D), densidad: densidad(m, D),
   });
 
   // ---------- Mezclas rápidas (botones configurables). Porcentajes 0–100. ----------
@@ -152,6 +170,7 @@ const Mezclas = (() => {
 
   return {
     GASES, NOMBRES, mod, ead, end, profundidadParaEND, aProfundidad, presets,
+    densidad, profundidadParaDensidad, nivelDensidad, DENSIDAD_RECOMENDADA, DENSIDAD_MAXIMA,
 
     /**
      * Planifica una mezcla por presiones parciales.

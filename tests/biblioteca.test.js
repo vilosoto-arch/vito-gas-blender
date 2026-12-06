@@ -41,3 +41,10 @@ test("borrar, buscar y filtrar por tipo ordenado", () => {
   assert.equal(B.buscar(l, ""), null);
   assert.equal(l.length, 2);
 });
+
+test("precio de carga opcional", () => {
+  const r = B.guardar([], { nombre: "Nodriza 50", tipo: "nodriza", volumen: 50, pTrabajo: 200, precio: 20 });
+  assert.equal(r.botella.precio, 20);
+  assert.equal(B.guardar([], { nombre: "X", tipo: "carga", volumen: 12, precio: NaN }).botella.precio, null);
+  assert.ok(B.guardar([], { nombre: "X", tipo: "carga", volumen: 12, precio: -1 }).error);
+});

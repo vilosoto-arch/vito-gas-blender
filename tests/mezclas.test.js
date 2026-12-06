@@ -206,3 +206,18 @@ test("mezclas rápidas: borrar y mover", () => {
   assert.equal(P.borrar(l, 0)[0].nombre, "EAN32");
   assert.equal(l.length, 9, "no modifica la lista original");
 });
+
+test("densidad del gas", () => {
+  const aire = { o2: 0.21, n2: 0.79, he: 0 };
+  assert.ok(Math.abs(M.densidad(aire, 0) - 1.288) < 0.001, "aire en superficie ≈ 1,29 g/L");
+  assert.ok(Math.abs(M.densidad(aire, 30) - 5.15) < 0.01, "aire a 30 m ≈ 5,15 g/L");
+  assert.ok(Math.abs(M.profundidadParaDensidad(aire, 6.2) - 38.1) < 0.1, "aire llega a 6,2 g/L hacia 38 m");
+  const trimix = { o2: 0.21, he: 0.35, n2: 0.44 };
+  assert.ok(M.densidad(trimix, 50) < M.densidad(aire, 50) * 0.75, "el helio baja mucho la densidad");
+  assert.equal(M.aProfundidad(aire, 30).densidad, M.densidad(aire, 30));
+  assert.equal(M.nivelDensidad(5.2), "ok");
+  assert.equal(M.nivelDensidad(5.24), "ok", "se compara redondeado a décimas");
+  assert.equal(M.nivelDensidad(5.3), "ojo");
+  assert.equal(M.nivelDensidad(6.2), "ojo");
+  assert.equal(M.nivelDensidad(6.3), "mal");
+});

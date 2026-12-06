@@ -108,8 +108,8 @@
   .hist li small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
   .pestanas { display: flex; gap: 6px; margin: 0 0 14px; background: var(--card); border: 1px solid var(--line);
     border-radius: 14px; padding: 4px; }
-  .pestanas button { flex: 1; padding: 10px; border: 0; border-radius: 10px; background: none; color: var(--muted);
-    font-size: 16px; font-weight: 700; }
+  .pestanas button { flex: 1; padding: 10px 4px; border: 0; border-radius: 10px; background: none; color: var(--muted);
+    font-size: 15px; font-weight: 700; white-space: nowrap; }
   .pestanas button.activa { background: var(--accent); color: #04202a; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
   .chips button { padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg);
@@ -129,6 +129,12 @@
   .buceo .fila span:last-child { font-weight: 700; }
   .buceo .mal { color: var(--bad); } .buceo .ojo { color: var(--warn); }
   .buceo small { color: var(--muted); font-size: 12.5px; }
+  .costes .fila { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: 15px; }
+  .costes .fila span:last-child { font-weight: 700; text-align: right; }
+  .costes .grande { font-size: 22px; font-weight: 800; color: var(--accent); }
+  .costes h3 { margin: 14px 0 4px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .porProf { margin-top: 10px; } .porProf summary { color: var(--accent); font-weight: 600; cursor: pointer; padding: 4px 0; }
+  .porProf table { font-size: 14px; margin: 4px 0 6px; } .porProf td { padding: 6px; }
   .chips button.editar { border-style: dashed; color: var(--accent); }
   .preset-fila { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--line); }
   .preset-fila:first-child { border-top: 0; }
@@ -151,6 +157,7 @@
   <nav class="pestanas" id="pestanas">
     <button data-mod="trasvases">⇄ Trasvases</button>
     <button data-mod="mezclas">⚗︎ Mezclas</button>
+    <button data-mod="costes">€ Costes</button>
   </nav>
 
   <div id="modTrasvases">
@@ -222,7 +229,7 @@
         <label>Profundidad<div class="field"><input data-campo="profundidad" inputmode="decimal"><span class="unit">m</span></div></label>
         <label>END máxima<div class="field"><input data-campo="endMax" inputmode="decimal" placeholder="30"><span class="unit">m</span></div></label>
       </div>
-      <p class="sub" style="margin:0;font-size:13px">Con la profundidad te doy ppO₂, END y EAD a esa cota; sin ella, a la MOD (ppO₂ 1,4).</p>
+      <p class="sub" style="margin:0;font-size:13px">Con la profundidad te doy ppO₂, END, EAD y densidad del gas a esa cota; sin ella, a la MOD (ppO₂ 1,4).</p>
     </section>
 
     <div id="mzPlan">
@@ -265,6 +272,69 @@
     </div>
   </div>
 
+  <div id="modCostes" hidden>
+    <p class="sub" style="margin:-4px 0 12px;font-size:13px">Cuánto te cuesta cada inmersión cargando en el centro o trasvasando en casa desde tus nodrizas.</p>
+
+    <section class="card">
+      <h2>Tu botella</h2>
+      <select class="selbib" id="coSelBotella" aria-label="Elegir botella de carga de la biblioteca"></select>
+      <div class="row">
+        <label>Volumen<div class="field"><input data-co="vBotella" inputmode="decimal"><span class="unit">L</span></div></label>
+        <label>La cargo a<div class="field"><input data-co="pCarga" inputmode="decimal"><span class="unit">bar</span></div></label>
+      </div>
+      <div class="row">
+        <label>O₂<div class="field"><input data-co="o2" inputmode="decimal" placeholder="21"><span class="unit">%</span></div></label>
+        <label>He<div class="field"><input data-co="he" inputmode="decimal" placeholder="0"><span class="unit">%</span></div></label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Gas por inmersión</h2>
+      <div class="segmento">
+        <label><input type="radio" name="coModo" value="bar"><span>Bar por inmersión</span></label>
+        <label><input type="radio" name="coModo" value="perfil"><span>Consumo y perfil</span></label>
+      </div>
+      <div id="coModoBar">
+        <label>Gasto por inmersión<div class="field"><input data-co="bar" inputmode="decimal"><span class="unit">bar</span></div></label>
+      </div>
+      <div id="coModoPerfil" hidden>
+        <label>Consumo en superficie (SAC)<div class="field"><input data-co="sac" inputmode="decimal"><span class="unit">L/min</span></div></label>
+        <div class="row">
+          <label>Prof. media<div class="field"><input data-co="prof" inputmode="decimal"><span class="unit">m</span></div></label>
+          <label>Duración<div class="field"><input data-co="min" inputmode="decimal"><span class="unit">min</span></div></label>
+        </div>
+      </div>
+      <label>Reserva (con la que sales del agua)<div class="field"><input data-co="reserva" inputmode="decimal"><span class="unit">bar</span></div></label>
+      <p class="sub" id="coGasto" style="margin:4px 0 0;font-size:13px"></p>
+    </section>
+
+    <section class="card">
+      <h2>Precios del centro</h2>
+      <label>Carga de aire de tu botella<div class="field"><input data-co="precioAire" inputmode="decimal"><span class="unit">€</span></div></label>
+      <div class="row">
+        <label>O₂<div class="field"><input data-co="precioO2" inputmode="decimal"><span class="unit">€/m³</span></div></label>
+        <label>He<div class="field"><input data-co="precioHe" inputmode="decimal"><span class="unit">€/m³</span></div></label>
+      </div>
+      <p class="sub" style="margin:0;font-size:13px">1 m³ = 1000 litros de gas. Una mezcla en el centro se calcula como la carga de aire más el O₂ y el He que lleva.</p>
+    </section>
+
+    <section class="card">
+      <h2>Nodrizas en casa</h2>
+      <select class="selbib" id="coSelNodriza" aria-label="Elegir nodriza de la biblioteca"></select>
+      <div class="row">
+        <label>Volumen<div class="field"><input data-co="vNodriza" inputmode="decimal"><span class="unit">L</span></div></label>
+        <label>Cargada a<div class="field"><input data-co="pNodriza" inputmode="decimal"><span class="unit">bar</span></div></label>
+      </div>
+      <div class="row">
+        <label>Cuántas<div class="field"><input data-co="cantidad" inputmode="numeric"><span class="unit">uds</span></div></label>
+        <label>Carga de cada una<div class="field"><input data-co="precioNodriza" inputmode="decimal"><span class="unit">€</span></div></label>
+      </div>
+      <p class="sub" style="margin:0;font-size:13px">Se trasvasa en cascada y vas buceando entre carga y carga, hasta que las nodrizas ya no dan para una inmersión más.</p>
+    </section>
+
+    <section id="coResultado" class="card result"></section>
+  </div>
+
   <details class="card bib" id="biblioteca">
     <summary>📚 Mis botellas</summary>
     <p class="sub" style="margin:10px 0 0">Guarda aquí tus nodrizas y botellas de carga. Luego podrás elegirlas
@@ -283,6 +353,7 @@
         <label>Volumen<div class="field"><input id="bibVol" inputmode="decimal"><span class="unit">L</span></div></label>
         <label>P. de trabajo<div class="field"><input id="bibPT" inputmode="decimal"><span class="unit">bar</span></div></label>
       </div>
+      <label>Precio de la carga de aire en el centro (opcional)<div class="field"><input id="bibPrecio" inputmode="decimal"><span class="unit">€</span></div></label>
       <button class="boton" id="bibGuardar">Añadir a la biblioteca</button>
       <button class="boton sec" id="bibCancelar" style="display:none">Cancelar edición</button>
       <p class="error-msg" id="bibError"></p>
@@ -305,6 +376,19 @@
     <p class="sub" style="margin:18px 0 0">Para calcular la END (profundidad narcótica equivalente):</p>
     <label class="opcion"><input type="radio" name="o2narc" value="si"> El O₂ cuenta como narcótico (recomendado; GUE, TDI…)</label>
     <label class="opcion"><input type="radio" name="o2narc" value="no"> Solo cuenta el N₂</label>
+  </details>
+
+  <details class="card" id="copiaSeg">
+    <summary>💾 Copia de seguridad</summary>
+    <p class="sub" style="margin:10px 0 0">Guarda en un archivo tus botellas, historial, mezclas favoritas y ajustes.
+      Sirve para recuperarlos si borras la app, para pasarlos a otro teléfono o para compartir tus botellas con un amigo.</p>
+    <button class="boton" id="copiaGuardar">Guardar copia</button>
+    <p class="sub" style="margin:6px 0 0">En el iPhone elige «Guardar en Archivos» (o mándala por AirDrop, WhatsApp…).</p>
+    <button class="boton sec" id="copiaRecuperar" style="margin-top:14px">Recuperar desde una copia…</button>
+    <input type="file" id="copiaArchivo" accept=".json,application/json" hidden>
+    <p class="sub" style="margin:6px 0 0">Atención: recuperar <b>sustituye</b> los datos que tengas ahora en este teléfono.</p>
+    <p class="ok-msg" id="copiaOk"></p>
+    <p class="error-msg" id="copiaError"></p>
   </details>
 
   <p class="nota">Cálculo orientativo (gas real con datos de NIST, o gas ideal: se elige en ⚙︎). Verifica siempre con manómetro
@@ -618,7 +702,7 @@
   // ---- Pantalla de la biblioteca ----
   let editando = null; // id de la botella que se está editando
   function pintarBiblioteca() {
-    const item = (b) => `<li><div class="nom">${esc(b.nombre)}<small>${descBotella(b)}</small></div>
+    const item = (b) => `<li><div class="nom">${esc(b.nombre)}<small>${descBotella(b)}${Number.isFinite(b.precio) ? ` · carga ${b.precio.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : ""}</small></div>
       <button data-editar="${b.id}" aria-label="Editar ${esc(b.nombre)}">✎</button>
       <button data-borrar="${b.id}" aria-label="Borrar ${esc(b.nombre)}">×</button></li>`;
     for (const [tipo, caja] of [["nodriza", "bibNodrizas"], ["carga", "bibCargas"]]) {
@@ -628,7 +712,7 @@
   }
   function limpiarFormulario() {
     editando = null;
-    el("bibNombre").value = ""; el("bibVol").value = ""; el("bibPT").value = "";
+    el("bibNombre").value = ""; el("bibVol").value = ""; el("bibPT").value = ""; el("bibPrecio").value = "";
     el("bibTitulo").textContent = "Añadir botella";
     el("bibGuardar").textContent = "Añadir a la biblioteca";
     el("bibCancelar").style.display = "none";
@@ -637,12 +721,13 @@
   function refrescarTodo() {
     guardarBiblioteca(); pintarBiblioteca(); pintarSelDestino(); pintarNodrizas(); pintarPredet(); calcular();
     if (window.refrescarMezclas) window.refrescarMezclas();
+    if (window.refrescarCostes) window.refrescarCostes();
   }
   el("bibGuardar").addEventListener("click", () => {
     const r = Biblioteca.guardar(biblioteca, {
       id: editando, nombre: el("bibNombre").value,
       tipo: document.querySelector('input[name="bibTipo"]:checked').value,
-      volumen: aNum(el("bibVol").value), pTrabajo: aNum(el("bibPT").value),
+      volumen: aNum(el("bibVol").value), pTrabajo: aNum(el("bibPT").value), precio: aNum(el("bibPrecio").value),
     });
     if (r.error) { el("bibError").textContent = r.error; return; }
     biblioteca = r.lista;
@@ -664,7 +749,7 @@
     if (idEditar) {
       const b = Biblioteca.buscar(biblioteca, idEditar);
       editando = b.id;
-      el("bibNombre").value = b.nombre; el("bibVol").value = b.volumen; el("bibPT").value = b.pTrabajo ?? "";
+      el("bibNombre").value = b.nombre; el("bibVol").value = b.volumen; el("bibPT").value = b.pTrabajo ?? ""; el("bibPrecio").value = b.precio ?? "";
       document.querySelector(`input[name="bibTipo"][value="${b.tipo}"]`).checked = true;
       el("bibTitulo").textContent = "Editar botella";
       el("bibGuardar").textContent = "Guardar cambios";
@@ -737,6 +822,53 @@
 </script>
 <script src="mezclas.js"></script>
 <script src="mezclas-ui.js"></script>
+<script src="costes.js"></script>
+<script src="costes-ui.js"></script>
+<script src="copia.js"></script>
+<script>
+  // ---- Copia de seguridad ----
+  (function () {
+    const ok = el("copiaOk"), err = el("copiaError");
+    const aviso = (m, malo) => { ok.textContent = malo ? "" : m; err.textContent = malo ? m : ""; };
+
+    el("copiaGuardar").addEventListener("click", async () => {
+      const almacen = {};
+      try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); almacen[k] = localStorage.getItem(k); } } catch (e) {}
+      const copiaDatos = Copia.crear(almacen);
+      if (!Object.keys(copiaDatos.datos).length) { aviso("Todavía no hay datos que guardar.", true); return; }
+      const nombre = Copia.nombreArchivo();
+      const texto = JSON.stringify(copiaDatos, null, 1);
+      const archivo = new File([texto], nombre, { type: "application/json" });
+      if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
+        try { await navigator.share({ files: [archivo], title: nombre }); aviso("✓ Copia lista."); }
+        catch (e) { if (e.name !== "AbortError") aviso("No se pudo compartir la copia.", true); }
+        return;
+      }
+      const url = URL.createObjectURL(archivo);
+      const a = document.createElement("a"); a.href = url; a.download = nombre;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      aviso(`✓ Copia descargada: ${nombre}`);
+    });
+
+    el("copiaRecuperar").addEventListener("click", () => { el("copiaArchivo").value = ""; el("copiaArchivo").click(); });
+    el("copiaArchivo").addEventListener("change", async (e) => {
+      const fich = e.target.files && e.target.files[0];
+      if (!fich) return;
+      const r = Copia.leer(await fich.text());
+      if (r.error) { aviso(r.error, true); return; }
+      const cuando = r.fecha ? new Date(r.fecha).toLocaleDateString("es-ES") : "fecha desconocida";
+      if (!confirm(`Copia del ${cuando} con ${pl(r.botellas, "botella", "botellas")}.\n\n` +
+                   "Se sustituirán TODOS los datos actuales de este teléfono. ¿Continuar?")) return;
+      try {
+        Object.keys(localStorage).filter((k) => k.startsWith(Copia.PREFIJO)).forEach((k) => localStorage.removeItem(k));
+        Object.entries(r.datos).forEach(([k, v]) => localStorage.setItem(k, v));
+      } catch (e2) { aviso("No se pudo guardar en este teléfono.", true); return; }
+      alert("✓ Datos recuperados. La app se va a recargar.");
+      location.reload();
+    });
+  })();
+</script>
 <script>
   // Funcionamiento sin conexión (solo en la web publicada; en el Mac, mientras desarrollamos, no,
   // salvo que se abra con ?sw=1 para probarlo).
