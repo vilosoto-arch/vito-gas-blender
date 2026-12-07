@@ -6,7 +6,7 @@ Calculadora para buceo técnico que funciona en el móvil, también sin conexió
   corrección de gas real (datos de NIST) y de temperatura, historial de cargas.
 - **Mezclas** Nitrox / Trimix por presiones parciales (con booster o por igualación),
   mezcla resultante, MOD, END, EAD y densidad del gas.
-- **Costes**: precios de tus centros (por carga o en céntimos/litro), coste de cada carga y cuántas inmersiones
+- **Costes**: precios de tus centros (por carga o en €/litro), coste de cada carga y cuántas inmersiones
   sacas trasvasando en casa comparado con cargar en el centro.
 - **Copia de seguridad** de tus botellas y ajustes en un archivo.
 

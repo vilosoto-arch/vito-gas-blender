@@ -20,6 +20,13 @@
     biblioteca.forEach((b) => { if (Number.isFinite(b.precio)) precios[b.id] = b.precio; });
     if (Object.keys(precios).length) centros = Costes.guardarCentro([], { nombre: "Mi centro", precios }).lista;
   }
+  // Antes los precios del O₂ y el He se guardaban en céntimos/litro; ahora en €/litro: se convierten una vez.
+  if (!leer("gasblender.centrosEurL")) {
+    centros = centros.map((c) => ({ ...c, o2: Number.isFinite(c.o2) ? c.o2 / 100 : c.o2, he: Number.isFinite(c.he) ? c.he / 100 : c.he }));
+    if (centros.length) escribir("gasblender.centros", centros);
+    escribir("gasblender.centrosEurL", true);
+  }
+  const eurL = (x) => `${x.toLocaleString("es-ES", { maximumFractionDigits: 4 })} €/L`;
   const guardarCo = () => escribir("gasblender.costesCcr", co);
   const guardarReglas = () => { escribir("gasblender.reglasInm", reglas); if (window.refrescarTrasvases) window.refrescarTrasvases(); };
   // Solo cuentan las filas completas (presión e inmersiones); las que están a medias se ignoran.
@@ -89,7 +96,7 @@
   function pintarCentros() {
     el("coCentros").innerHTML = centros.length ? centros.map((c) => {
       const n = Object.keys(c.precios).filter((id) => Biblioteca.buscar(biblioteca, id)).length;
-      const gases = [c.o2 !== null ? `O₂ ${f(c.o2)} c€/L` : "", c.he !== null ? `He ${f(c.he)} c€/L` : ""].filter(Boolean).join(" · ");
+      const gases = [c.o2 !== null ? `O₂ ${eurL(c.o2)}` : "", c.he !== null ? `He ${eurL(c.he)}` : ""].filter(Boolean).join(" · ");
       return `<li><div class="nom">${esc(c.nombre)}<small>${pl(n, "botella con precio", "botellas con precio")}${gases ? " · " + gases : ""}</small></div>
         <button data-editar-centro="${c.id}" aria-label="Editar ${esc(c.nombre)}">✎</button>
         <button data-borrar-centro="${c.id}" aria-label="Borrar ${esc(c.nombre)}">×</button></li>`;
@@ -131,7 +138,8 @@
       const c = centros.find((x) => x.id === ed);
       editandoCentro = c.id;
       el("coCentroNombre").value = c.nombre;
-      el("coCentroO2").value = c.o2 ?? ""; el("coCentroHe").value = c.he ?? "";
+      el("coCentroO2").value = c.o2 !== null ? String(c.o2).replace(".", ",") : "";
+      el("coCentroHe").value = c.he !== null ? String(c.he).replace(".", ",") : "";
       el("coCentroTitulo").textContent = "Editar centro";
       el("coCentroGuardar").textContent = "Guardar cambios";
       el("coCentroCancelar").style.display = "";
@@ -257,7 +265,7 @@
     const partes = [];
     if (r.litros !== null && Number.isFinite(r.litros)) {
       partes.push(fila("Litros de gas", `${f(Math.round(r.litros))} L`));
-      if (r.modo !== "carga") partes.push(fila("Precio", `${f(r.centimosLitro)} c€/L`));
+      if (r.modo !== "carga") partes.push(fila("Precio", eurL(r.eurosLitro)));
     }
     partes.push(fila("Coste de la carga", `<span class="grande">${eur(r.coste)}</span>`));
     const pFinal = num(co.cargaCalc);
@@ -287,7 +295,7 @@
     // Cómo se ha calculado cada precio, en palabras.
     const GAS = { o2: "O₂", he: "helio" };
     const comoSeCobra = (modo, litros) => modo === "carga" ? "precio fijo por carga"
-      : `${f(Math.round(litros))} L de ${GAS[modo]} × ${f(centro?.[modo] ?? 0)} c€/L`;
+      : `${f(Math.round(litros))} L de ${GAS[modo]} × ${eurL(centro?.[modo] ?? 0)}`;
     const detalle = (t) => `<small style="display:block;font-weight:400;color:var(--muted);font-size:12.5px">${t}</small>`;
 
     // Centro

@@ -1,8 +1,8 @@
 // Análisis de costes de carga (pensado para circuito cerrado). Sin interfaz.
-// Presiones en bar, volúmenes en litros, precios: € por carga o céntimos de € por litro.
+// Presiones en bar, volúmenes en litros, precios: € por carga o € por litro.
 //
 //  - Cada CENTRO tiene: precio fijo por carga de cada botella (varía según la botella y el centro)
-//    y precio del O2 y del He en céntimos/litro.
+//    y precio del O2 y del He en €/litro.
 //  - Litros cobrados = volumen × presión que se añade (como lo calculan los centros).
 //  - Inmersiones por carga: tabla configurable «con X bar o más → N inmersiones».
 
@@ -38,7 +38,7 @@ const Costes = (() => {
   }
 
   // ---------- Centros ----------
-  // { id, nombre, precios: { [idBotella]: € por carga }, o2: c€/L, he: c€/L }
+  // { id, nombre, precios: { [idBotella]: € por carga }, o2: €/L, he: €/L }
   function guardarCentro(lista, c) {
     const nombre = String(c.nombre ?? "").trim();
     if (!nombre) return { error: "Ponle un nombre al centro." };
@@ -75,10 +75,10 @@ const Costes = (() => {
     if (modo !== "o2" && modo !== "he") return { error: "Elige cómo se cobra." };
     if (!esNum(pHasta) || pHasta <= 0) return { error: "Pon la presión de carga." };
     if (esNum(pDesde) && pDesde >= pHasta) return { error: "La botella ya tiene esa presión o más." };
-    const cts = centro[modo];
-    if (!esNum(cts)) return { error: `En «${centro.nombre}» no has puesto el precio del ${modo === "o2" ? "O₂" : "helio"}.` };
+    const precioL = centro[modo];
+    if (!esNum(precioL)) return { error: `En «${centro.nombre}» no has puesto el precio del ${modo === "o2" ? "O₂" : "helio"}.` };
     const l = litros(botella.v, pDesde, pHasta);
-    return { coste: (l * cts) / 100, litros: l, modo, centimosLitro: cts };
+    return { coste: l * precioL, litros: l, modo, eurosLitro: precioL };
   }
 
   // ---------- Centro vs. trasvase en casa ----------

@@ -3,7 +3,7 @@ const assert = require("node:assert");
 const C = require("../costes.js");
 
 const reglas = C.reglasOriginales();     // 180 o más → 3, 150 o más → 2, 120 o más → 1
-const centro = { id: "c1", nombre: "Centro A", precios: { b3: 6, nod50: 20 }, o2: 1.5, he: 4 };
+const centro = { id: "c1", nombre: "Centro A", precios: { b3: 6, nod50: 20 }, o2: 0.015, he: 0.04 };   // €/litro
 const b3 = { id: "b3", nombre: "Botella 3", v: 3, pCarga: 200 };
 const nod50 = { id: "nod50", nombre: "Nodriza 50", v: 50, p: 200 };
 
@@ -27,7 +27,7 @@ test("la tabla se valida y se ordena", () => {
 });
 
 test("centros: guardar y borrar", () => {
-  const r = C.guardarCentro([], { nombre: " Centro A ", precios: { b3: 6, x: NaN }, o2: 1.5 });
+  const r = C.guardarCentro([], { nombre: " Centro A ", precios: { b3: 6, x: NaN }, o2: 0.015 });
   assert.equal(r.centro.nombre, "Centro A");
   assert.deepEqual(r.centro.precios, { b3: 6 });
   assert.equal(r.centro.he, null);
@@ -43,7 +43,7 @@ test("coste de una carga: por carga o por litros", () => {
   assert.equal(C.costeCarga({ centro, botella: b3, modo: "carga", pHasta: 200 }).coste, 6);
   const o2 = C.costeCarga({ centro, botella: b3, modo: "o2", pHasta: 200 });
   assert.equal(o2.litros, 600);                 // 3 L × 200 bar
-  assert.equal(o2.coste, 9);                    // 600 L × 1,5 c€
+  assert.ok(Math.abs(o2.coste - 9) < 1e-9);    // 600 L × 0,015 €/L
   const conResto = C.costeCarga({ centro, botella: b3, modo: "o2", pDesde: 50, pHasta: 200 });
   assert.equal(conResto.litros, 450);
   assert.ok(C.costeCarga({ centro, botella: { id: "otra", v: 12 }, modo: "carga" }).error);
