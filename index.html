@@ -139,6 +139,12 @@
   .pestanas button { flex: 1; padding: 10px 4px; border: 0; border-radius: 10px; background: none; color: var(--muted);
     font-size: 15px; font-weight: 700; white-space: nowrap; }
   .pestanas button.activa { background: var(--accent); color: #04202a; }
+  .sugerida { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; }
+  .sugerida .nombre { font-size: 20px; font-weight: 700; color: var(--accent); margin-bottom: 4px; }
+  .sugerida ul { margin: 4px 0 8px; padding-left: 18px; font-size: 14px; }
+  .sugerida .aviso { color: #e0b44c; font-size: 13.5px; margin: 0 0 8px; }
+  .sugerida button { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--accent);
+    background: transparent; color: var(--accent); font-size: 15px; font-weight: 600; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
   .chips button { padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg);
     color: var(--text); font-size: 14px; }
@@ -250,13 +256,49 @@
 
   <div id="modMezclas" hidden>
     <div class="segmento">
-      <label><input type="radio" name="mzModo" value="plan"><span>Planificar mezcla</span></label>
-      <label><input type="radio" name="mzModo" value="sale"><span>Mezcla resultante</span></label>
+      <label><input type="radio" name="mzModo" value="plan"><span>Planificador de mezcla I</span></label>
+      <label><input type="radio" name="mzModo" value="sale"><span>Planificador de mezcla II</span></label>
     </div>
     <p class="sub" id="mzModoAyuda" style="margin:-4px 0 12px;font-size:13px"></p>
 
+    <section class="card" id="paramBuceo">
+      <h2>🌊 Parámetros de buceo</h2>
+      <p class="sub" style="margin:0 0 8px;font-size:13px">Se usan en la información de buceo de la mezcla (MOD, END, EAD y densidad).</p>
+      <h3 class="subtit">Profundidad</h3>
+      <label>Profundidad de referencia (opcional)<div class="field"><input data-pb="prof" inputmode="decimal" placeholder="a la MOD"><span class="unit">m</span></div></label>
+      <p class="sub" style="margin:-4px 0 0;font-size:13px">Si la pones, ppO₂, END, EAD y densidad se calculan a esa profundidad; si no, a la MOD.</p>
+      <h3 class="subtit">MOD (Maximum Operating Depth)</h3>
+      <div class="row">
+        <label>ppO₂ de fondo<div class="field"><input data-pb="pp1" inputmode="decimal" placeholder="1,4"><span class="unit">bar</span></div></label>
+        <label>ppO₂ máxima / deco<div class="field"><input data-pb="pp2" inputmode="decimal" placeholder="1,6"><span class="unit">bar</span></div></label>
+      </div>
+      <h3 class="subtit">END (Equivalent Narcotic Depth)</h3>
+      <label>END máxima<div class="field"><input data-pb="endMax" inputmode="decimal" placeholder="30"><span class="unit">m</span></div></label>
+      <label class="opcion"><input type="radio" name="o2narc" value="si"> El O₂ cuenta como narcótico (recomendado; GUE, TDI…)</label>
+      <label class="opcion"><input type="radio" name="o2narc" value="no"> Solo cuenta el N₂</label>
+      <h3 class="subtit">EAD (Equivalent Air Depth)</h3>
+      <p class="sub" style="margin:0;font-size:13px">No necesita ajuste: se calcula a la misma profundidad que la END (la de referencia o la MOD).</p>
+      <h3 class="subtit">Densidad del gas</h3>
+      <div class="row">
+        <label>Recomendada hasta<div class="field"><input data-pb="dRec" inputmode="decimal" placeholder="5,2"><span class="unit">g/L</span></div></label>
+        <label>Máxima<div class="field"><input data-pb="dMax" inputmode="decimal" placeholder="6,2"><span class="unit">g/L</span></div></label>
+      </div>
+      <p class="error-msg" id="pbError"></p>
+      <p class="sub" style="margin:0;font-size:12.5px">Deja un campo vacío para usar el valor habitual (el que se ve en gris).</p>
+      <h3 class="subtit">Mezcla sugerida</h3>
+      <div class="segmento">
+        <label><input type="radio" name="pbTipo" value="ca"><span>Circuito abierto</span></label>
+        <label><input type="radio" name="pbTipo" value="dil"><span>Diluyente CCR</span></label>
+      </div>
+      <div id="pbDilCampo">
+        <label>ppO₂ del diluyente a la profundidad<div class="field"><input data-pb="ppDil" inputmode="decimal" placeholder="1,1"><span class="unit">bar</span></div></label>
+        <p class="sub" style="margin:-4px 0 10px;font-size:13px">La que tendrías al hacer un lavado con diluyente a la profundidad máxima (habitual 1,0–1,2).</p>
+      </div>
+      <div id="pbSugerida"></div>
+    </section>
+
     <section class="card">
-      <h2>Botella a cargar</h2>
+      <h2>Parámetros de carga</h2>
       <select class="selbib" id="mzSelTanque" aria-label="Elegir botella de la biblioteca"></select>
       <div class="row">
         <label>Volumen<div class="field"><input data-campo="vTanque" inputmode="decimal"><span class="unit">L</span></div></label>
@@ -267,15 +309,6 @@
         <label>O₂<div class="field"><input data-campo="o2Inicial" inputmode="decimal"><span class="unit">%</span></div></label>
         <label>He<div class="field"><input data-campo="heInicial" inputmode="decimal" placeholder="0"><span class="unit">%</span></div></label>
       </div>
-    </section>
-
-    <section class="card">
-      <h2>🤿 Profundidad (opcional)</h2>
-      <div class="row">
-        <label>Profundidad<div class="field"><input data-campo="profundidad" inputmode="decimal"><span class="unit">m</span></div></label>
-        <label>END máxima<div class="field"><input data-campo="endMax" inputmode="decimal" placeholder="30"><span class="unit">m</span></div></label>
-      </div>
-      <p class="sub" style="margin:0;font-size:13px">Con la profundidad te doy ppO₂, END, EAD y densidad del gas a esa cota; sin ella, a la MOD (ppO₂ 1,4).</p>
     </section>
 
     <div id="mzPlan">
@@ -305,7 +338,10 @@
         </div>
       </section>
 
-      <section id="mzResultado" class="card result"></section>
+      <section id="mzResultadoCard" class="card result">
+        <h2>Plan de carga</h2>
+        <div id="mzResultado"></div>
+      </section>
     </div>
 
     <div id="mzSale" hidden>
@@ -314,7 +350,10 @@
         <div id="mzAdiciones"></div>
         <button class="anadir" id="mzAnadirAd">＋ Añadir otro gas</button>
       </section>
-      <section id="mzResultadoSale" class="card result"></section>
+      <section id="mzResultadoSaleCard" class="card result">
+        <h2>Resultado de la carga</h2>
+        <div id="mzResultadoSale"></div>
+      </section>
     </div>
   </div>
 
@@ -441,9 +480,6 @@
       <p class="sub" style="margin:18px 0 0">Modelo de cálculo del gas:</p>
       <label class="opcion"><input type="radio" name="modelo" value="real"> Gas real (recomendado): corrige el comportamiento del aire a alta presión</label>
       <label class="opcion"><input type="radio" name="modelo" value="ideal"> Gas ideal: la fórmula sencilla de siempre</label>
-      <p class="sub" style="margin:18px 0 0">Para calcular la END (profundidad narcótica equivalente):</p>
-      <label class="opcion"><input type="radio" name="o2narc" value="si"> El O₂ cuenta como narcótico (recomendado; GUE, TDI…)</label>
-      <label class="opcion"><input type="radio" name="o2narc" value="no"> Solo cuenta el N₂</label>
     </details>
   </details>
 

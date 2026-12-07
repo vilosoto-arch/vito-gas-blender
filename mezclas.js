@@ -119,10 +119,42 @@ const Mezclas = (() => {
   /** Profundidad a la que la mezcla alcanza una densidad dada. */
   const profundidadParaDensidad = (m, rho) => (rho / densidadSuperficie(m) - 1) * 10;
   /** "ok" | "ojo" (más de lo recomendado) | "mal" (por encima del máximo). Redondeado a décimas, como se lee. */
-  const nivelDensidad = (rho) => {
+  const nivelDensidad = (rho, recomendada = DENSIDAD_RECOMENDADA, maxima = DENSIDAD_MAXIMA) => {
     const r = Math.round(rho * 10) / 10;
-    return r > DENSIDAD_MAXIMA ? "mal" : r > DENSIDAD_RECOMENDADA ? "ojo" : "ok";
+    return r > maxima ? "mal" : r > recomendada ? "ojo" : "ok";
   };
+
+  /**
+   * Mezcla sugerida («best mix») para una profundidad.
+   * d: { prof (m), ppO2, endMax (m), densidad (g/L), o2Narcotico }
+   *  - O2: el máximo que permite la ppO2 a esa profundidad (redondeado hacia abajo, en %).
+   *  - He: el mínimo que cumple a la vez la END y la densidad (redondeado hacia arriba, en %).
+   *  - N2: el resto.
+   * Devuelve { o2, he, n2 (fracciones), heLimita: "end" | "densidad" | null, end, densidad, ppO2,
+   *            hipoxica } o { error }.
+   */
+  function mejorMezcla({ prof, ppO2, endMax, densidad: dMax, o2Narcotico = true }) {
+    if (!esNum(prof) || prof <= 0) return { error: "Pon la profundidad." };
+    if (!esNum(ppO2) || ppO2 <= 0) return { error: "Pon la ppO₂." };
+    if (!esNum(endMax) || endMax <= 0) return { error: "Pon la END máxima." };
+    if (!esNum(dMax) || dMax <= 0) return { error: "Pon la densidad." };
+    const P = pAbs(prof);
+    const abajo = (x) => Math.floor(x * 100 + 1e-9) / 100, arriba = (x) => Math.ceil(x * 100 - 1e-9) / 100;
+    const o2 = Math.min(1, abajo(ppO2 / P));
+    if (o2 <= 0) return { error: "Con esa ppO₂ y esa profundidad no cabe oxígeno." };
+    const heEnd = o2Narcotico ? 1 - (endMax + 10) / (prof + 10) : 1 - o2 - 0.79 * (endMax + 10) / (prof + 10);
+    const S = DENSIDAD_SUP;
+    const heDens = (o2 * S.o2 + (1 - o2) * S.n2 - dMax / P) / (S.n2 - S.he);
+    let he = Math.max(0, arriba(heEnd), arriba(heDens));
+    const heLimita = he <= 0 ? null : arriba(heDens) >= arriba(heEnd) ? "densidad" : "end";
+    if (o2 + he > 1 + 1e-9) {
+      return { error: "No hay mezcla que cumpla todo a esa profundidad: sube la END o la densidad, o baja la profundidad." };
+    }
+    he = Math.round(he * 100) / 100;
+    const m = { o2, he, n2: Math.max(0, Math.round((1 - o2 - he) * 100) / 100) };
+    return { ...m, heLimita, ppO2: o2 * P, end: end(m, prof, o2Narcotico), densidad: densidad(m, prof),
+             hipoxica: o2 < 0.18 };
+  }
 
   /** Datos de buceo de una mezcla a una profundidad. */
   const aProfundidad = (m, D, o2Narcotico = true) => ({
@@ -170,7 +202,7 @@ const Mezclas = (() => {
 
   return {
     GASES, NOMBRES, mod, ead, end, profundidadParaEND, aProfundidad, presets,
-    densidad, profundidadParaDensidad, nivelDensidad, DENSIDAD_RECOMENDADA, DENSIDAD_MAXIMA,
+    densidad, profundidadParaDensidad, nivelDensidad, DENSIDAD_RECOMENDADA, DENSIDAD_MAXIMA, mejorMezcla,
 
     /**
      * Planifica una mezcla por presiones parciales.

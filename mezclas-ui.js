@@ -16,7 +16,7 @@
 
   const mz = {
     modo: "plan", vTanque: "12", pInicial: "0", o2Inicial: "21", heInicial: "", tanqueRef: "", pTrabajo: "",
-    o2Final: "32", heFinal: "", pFinal: "200", orden: "he-o2", profundidad: "", endMax: "",
+    o2Final: "32", heFinal: "", pFinal: "200", orden: "he-o2",
     fuentes: { he: { modo: "booster", botellas: [] }, o2: { modo: "booster", botellas: [] }, aire: { modo: "compresor", botellas: [] } },
     adiciones: [{ gas: "o2", o2: "", he: "", hasta: "" }, { gas: "aire", o2: "", he: "", hasta: "" }],
     ...(leer("gasblender.mezclas") || {}),
@@ -35,22 +35,114 @@
   const opc = () => ({ modelo, tAmb: aNum(estado.tAmb) });
   let o2narc = (leer("gasblender.o2narc") ?? "si") === "si";
 
+  // ---------- Parámetros de buceo (⚙︎ Configuración) ----------
+  const PB_DEF = { ppDil: 1.1, pp1: 1.4, pp2: 1.6, endMax: 30, dRec: Mezclas.DENSIDAD_RECOMENDADA, dMax: Mezclas.DENSIDAD_MAXIMA };
+  const pbTxt = { tipo: "ca", ppDil: "", prof: "", pp1: "", pp2: "", endMax: "", dRec: "", dMax: "", ...(leer("gasblender.paramBuceo") || {}) };
+  if (!leer("gasblender.paramBuceo")) {          // se traen los valores que había en la pantalla de mezclas
+    if (mz.profundidad) pbTxt.prof = mz.profundidad;
+    if (mz.endMax) pbTxt.endMax = mz.endMax;
+  }
+  let pb = { ...PB_DEF, prof: NaN };
+  function leerParamBuceo() {
+    const n = (k) => (String(pbTxt[k] ?? "").trim() === "" ? PB_DEF[k] : aNum(pbTxt[k]));
+    const r = { prof: String(pbTxt.prof ?? "").trim() === "" ? NaN : aNum(pbTxt.prof),
+                ppDil: n("ppDil"), pp1: n("pp1"), pp2: n("pp2"), endMax: n("endMax"), dRec: n("dRec"), dMax: n("dMax") };
+    const errores = [];
+    const prof = String(pbTxt.prof ?? "").trim();
+    if (prof !== "" && !(r.prof >= 0)) { errores.push("La profundidad debe ser un número de 0 o más."); r.prof = NaN; }
+    if (!(r.pp1 > 0 && r.pp1 <= 3 && r.pp2 > 0 && r.pp2 <= 3) || r.pp2 <= r.pp1) {
+      errores.push("La ppO₂ máxima debe ser mayor que la de fondo (p. ej. 1,4 y 1,6). Se usan 1,4 / 1,6.");
+      r.pp1 = PB_DEF.pp1; r.pp2 = PB_DEF.pp2;
+    }
+    if (!(r.ppDil > 0 && r.ppDil <= 3)) { errores.push("La ppO₂ del diluyente debe estar entre 0 y 3. Se usa 1,1."); r.ppDil = PB_DEF.ppDil; }
+    if (!(r.endMax > 0)) { errores.push("La END máxima debe ser mayor que 0. Se usan 30 m."); r.endMax = PB_DEF.endMax; }
+    if (!(r.dRec > 0 && r.dMax > 0) || r.dMax <= r.dRec) {
+      errores.push("La densidad máxima debe ser mayor que la recomendada. Se usan 5,2 / 6,2 g/L.");
+      r.dRec = PB_DEF.dRec; r.dMax = PB_DEF.dMax;
+    }
+    pb = r;
+    const err = el("pbError");
+    if (err) err.textContent = errores.join(" ");
+  }
+  document.querySelectorAll("#paramBuceo [data-pb]").forEach((inp) => {
+    inp.value = pbTxt[inp.dataset.pb] ?? "";
+    inp.addEventListener("input", () => {
+      pbTxt[inp.dataset.pb] = inp.value;
+      escribir("gasblender.paramBuceo", pbTxt);
+      leerParamBuceo();
+      refrescar();
+    });
+  });
+  document.querySelectorAll('input[name="pbTipo"]').forEach((r) => {
+    r.checked = r.value === (pbTxt.tipo || "ca");
+    r.addEventListener("change", () => { pbTxt.tipo = r.value; escribir("gasblender.paramBuceo", pbTxt); refrescar(); });
+  });
+  leerParamBuceo();
+  const fpp = (x) => x.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+  const fgl = (x) => x.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+
+  // ---------- Mezcla sugerida según los parámetros de buceo ----------
+  let sugerida = null;
+  function pintarSugerida() {
+    const caja = el("pbSugerida");
+    if (!caja) return;
+    sugerida = null;
+    const dil = pbTxt.tipo === "dil";
+    el("pbDilCampo").style.display = dil ? "" : "none";
+    if (!(pb.prof > 0)) {
+      caja.innerHTML = `<p class="sub" style="margin:0 0 10px;font-size:13px">Pon una profundidad de referencia y te sugiero la mezcla:
+        el máximo de O₂ que permite la ppO₂ ${dil ? "del diluyente" : "de fondo"} y el mínimo de helio para cumplir la END y la densidad recomendada.</p>`;
+      return;
+    }
+    const r = Mezclas.mejorMezcla({ prof: pb.prof, ppO2: dil ? pb.ppDil : pb.pp1, endMax: pb.endMax, densidad: pb.dRec, o2Narcotico: o2narc });
+    if (r.error) { caja.innerHTML = `<p class="error-msg" style="margin:0 0 10px">${r.error}</p>`; return; }
+    sugerida = r;
+    const pc = (x) => f(Math.round(x * 100));
+    const porque = r.heLimita === "densidad" ? `lo pide la densidad (≤ ${fgl(pb.dRec)} g/L)`
+      : r.heLimita === "end" ? `lo pide la END (≤ ${f(pb.endMax)} m)` : "no hace falta";
+    caja.innerHTML = `<div class="sugerida">
+      <div class="nombre">${nombreMezcla(r)} <small style="font-size:14px;font-weight:400;color:var(--muted)">${dil ? "diluyente " : ""}para ${f(pb.prof)} m</small></div>
+      <ul>
+        <li>O₂ ${pc(r.o2)} %: ppO₂ ${r.ppO2.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} a ${f(pb.prof)} m (límite ${fpp(dil ? pb.ppDil : pb.pp1)})</li>
+        <li>He ${pc(r.he)} %: ${porque}</li>
+        <li>A ${f(pb.prof)} m: END ${f(Math.max(0, Math.round(r.end)))} m · densidad ${fgl(Math.round(r.densidad * 10) / 10)} g/L</li>
+      </ul>
+      ${r.hipoxica ? `<p class="aviso">⚠ Con menos de 18 % de O₂ no es respirable en superficie: ${dil
+        ? `por encima de ${f(Math.max(0, Math.ceil(Mezclas.mod(r.o2, 0.18))))} m un lavado con diluyente daría ppO₂ menor de 0,18. Lleva un bailout respirable.`
+        : "necesitas otro gas para bajar y subir."}</p>` : ""}
+      ${dil ? `<p class="sub" style="margin:0 0 8px;font-size:13px">END y densidad del diluyente solo (lo que respiras en un lavado). En el circuito, con tu setpoint, el gas lleva más O₂.</p>` : ""}
+      <button type="button" id="pbUsar">Usar en el Planificador de mezcla I</button>
+    </div>`;
+  }
+  el("paramBuceo").addEventListener("click", (e) => {
+    if (!e.target.closest("#pbUsar") || !sugerida) return;
+    mz.modo = "plan";
+    mz.o2Final = String(Math.round(sugerida.o2 * 100));
+    mz.heFinal = sugerida.he > 0 ? String(Math.round(sugerida.he * 100)) : "";
+    raiz.querySelector('[data-campo="o2Final"]').value = mz.o2Final;
+    raiz.querySelector('[data-campo="heFinal"]').value = mz.heFinal;
+    pintarModoMz(); calcularMz();
+    const destino = raiz.querySelector('[data-campo="o2Final"]').closest("section");
+    if (destino.classList.contains("plegada")) destino.querySelector("h2").click();
+    destino.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
   // ---------- Datos de buceo: MOD, ppO2, END, EAD ----------
   function infoBuceo(m) {
     const fila = (a, b, clase = "") => `<div class="fila${clase ? " " + clase : ""}"><span>${a}</span><span>${b}</span></div>`;
     const m0 = (x) => `${f(Math.max(0, Math.round(x * 10) / 10))} m`;
-    const D = aNum(mz.profundidad);
-    const endMax = Number.isFinite(aNum(mz.endMax)) ? aNum(mz.endMax) : 30;
-    const mod14 = Mezclas.mod(m.o2, 1.4), mod16 = Mezclas.mod(m.o2, 1.6);
-    const filas = [fila("MOD ppO₂ 1,4 / 1,6", `${f(Math.floor(mod14))} / ${f(Math.floor(mod16))} m`)];
+    const D = pb.prof;
+    const endMax = pb.endMax;
+    const mod14 = Mezclas.mod(m.o2, pb.pp1), mod16 = Mezclas.mod(m.o2, pb.pp2);
+    const filas = [fila(`MOD ppO₂ ${fpp(pb.pp1)} / ${fpp(pb.pp2)}`, `${f(Math.floor(mod14))} / ${f(Math.floor(mod16))} m`)];
     const conD = Number.isFinite(D) && D >= 0;
     const prof = conD ? D : mod14;
     const x = Mezclas.aProfundidad(m, prof, o2narc);
     const donde = conD ? `a ${f(D)} m` : `a la MOD (${f(Math.floor(mod14))} m)`;
     if (conD) {
       const pp = Math.round(x.ppO2 * 100) / 100;   // se compara redondeado a centésimas, como se lee
-      const clase = pp > 1.6 ? "mal" : pp > 1.4 ? "ojo" : pp < 0.16 ? "mal" : "";
-      const nota = pp > 1.6 ? " ✗ excesiva" : pp > 1.4 ? " ⚠ solo deco" : pp < 0.16 ? " ✗ hipóxica" : "";
+      const clase = pp > pb.pp2 ? "mal" : pp > pb.pp1 ? "ojo" : pp < 0.16 ? "mal" : "";
+      const nota = pp > pb.pp2 ? " ✗ excesiva" : pp > pb.pp1 ? " ⚠ solo deco" : pp < 0.16 ? " ✗ hipóxica" : "";
       filas.push(fila(`ppO₂ ${donde}`, `${pp.toLocaleString("es-ES", { minimumFractionDigits: 2 })} bar${nota}`, clase));
     }
     filas.push(fila(`END ${donde}`, m0(x.end), x.end > endMax + 1e-9 ? "ojo" : ""));
@@ -62,18 +154,19 @@
     const gL = (r) => `${r.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} g/L`;
     const notaDens = { ok: "", ojo: " ⚠ alta", mal: " ✗ excesiva" };
     const filaDens = (txt, Dx) => {
-      const r = Mezclas.densidad(m, Dx), n = Mezclas.nivelDensidad(r);
+      const r = Mezclas.densidad(m, Dx), n = Mezclas.nivelDensidad(r, pb.dRec, pb.dMax);
       return fila(txt, gL(r) + notaDens[n], n === "ok" ? "" : n);
     };
     filas.push(filaDens(`Densidad a la MOD (${f(Math.floor(mod14))} m)`, mod14));
     if (conD) filas.push(filaDens(`Densidad a ${f(D)} m`, D));
-    const dRec = Mezclas.profundidadParaDensidad(m, Mezclas.DENSIDAD_RECOMENDADA);
-    const dMax = Mezclas.profundidadParaDensidad(m, Mezclas.DENSIDAD_MAXIMA);
-    filas.push(fila("Prof. máx. 5,2 / 6,2 g/L", `${f(Math.floor(dRec))} / ${f(Math.floor(dMax))} m`));
+    const dRec = Mezclas.profundidadParaDensidad(m, pb.dRec);
+    const dMax = Mezclas.profundidadParaDensidad(m, pb.dMax);
+    filas.push(fila(`Prof. máx. ${fgl(pb.dRec)} / ${fgl(pb.dMax)} g/L`, `${f(Math.floor(dRec))} / ${f(Math.floor(dMax))} m`));
 
     return `<div class="buceo">${filas.join("")}
-      <small>END ${o2narc ? "con el O₂ como narcótico" : "contando solo el N₂"} (se cambia en ⚙︎ Configuración → Valores predeterminados). EAD: para la descompresión, equivale al aire.
-      Densidad: recomendado hasta 5,2 g/L, máximo 6,2 g/L (cuanto más denso, más cuesta respirar y más CO₂ se retiene).</small>
+      <small>END ${o2narc ? "con el O₂ como narcótico" : "contando solo el N₂"}. EAD: para la descompresión, equivale al aire.
+      Densidad: recomendado hasta ${fgl(pb.dRec)} g/L, máximo ${fgl(pb.dMax)} g/L (cuanto más denso, más cuesta respirar y más CO₂ se retiene).
+      Profundidad, ppO₂, END y densidad se cambian en «🌊 Parámetros de buceo», arriba del todo.</small>
       ${tablaProfundidad(m, Math.max(mod16, dMax, conD ? D : 0))}</div>`;
   }
 
@@ -81,7 +174,7 @@
   function tablaProfundidad(m, hasta) {
     const tope = Math.min(150, Math.ceil(hasta / 5) * 5 + 5);
     const paso = tope > 90 ? 10 : 5;
-    const ppClase = (pp) => (pp > 1.6 || pp < 0.16 ? "rojo" : pp > 1.4 ? "amarillo" : "");
+    const ppClase = (pp) => (pp > pb.pp2 || pp < 0.16 ? "rojo" : pp > pb.pp1 ? "amarillo" : "");
     const dClase = { ok: "", ojo: "amarillo", mal: "rojo" };
     const filas = [];
     for (let D = paso; D <= tope; D += paso) {
@@ -89,12 +182,12 @@
       const pp = Math.round(x.ppO2 * 100) / 100;
       filas.push(`<tr><td>${D} m</td>
         <td class="${ppClase(pp)}">${pp.toLocaleString("es-ES", { minimumFractionDigits: 2 })}</td>
-        <td class="${dClase[Mezclas.nivelDensidad(x.densidad)]}">${x.densidad.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
+        <td class="${dClase[Mezclas.nivelDensidad(x.densidad, pb.dRec, pb.dMax)]}">${x.densidad.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
         <td>${f(Math.max(0, Math.round(x.end)))} m</td></tr>`);
     }
     return `<details class="porProf"><summary>Ver según profundidad</summary>
       <table><tr><th>Prof.</th><th>ppO₂</th><th>g/L</th><th>END</th></tr>${filas.join("")}</table>
-      <small>Amarillo: ppO₂ &gt; 1,4 o densidad &gt; 5,2. Rojo: ppO₂ &gt; 1,6 o &lt; 0,16, o densidad &gt; 6,2.</small></details>`;
+      <small>Amarillo: ppO₂ &gt; ${fpp(pb.pp1)} o densidad &gt; ${fgl(pb.dRec)}. Rojo: ppO₂ &gt; ${fpp(pb.pp2)} o &lt; 0,16, o densidad &gt; ${fgl(pb.dMax)}.</small></details>`;
   }
 
   // ---------- Pestañas Trasvases / Mezclas ----------
@@ -232,8 +325,8 @@
   }
 
   function pintarPlan() {
-    const res = el("mzResultado");
-    res.className = "card result";
+    const res = el("mzResultado"), tarjeta = el("mzResultadoCard");
+    tarjeta.className = "card result" + (tarjeta.classList.contains("plegada") ? " plegada" : "");
     const fuentes = {};
     for (const g of ["he", "o2", "aire"]) {
       const fu = mz.fuentes[g];
@@ -247,7 +340,7 @@
                                    orden: mz.orden, pTrabajo: aNum(mz.pTrabajo), fuentes });
     if (r.error) { res.innerHTML = `<div class="verdict" style="color:var(--muted)">${r.error}</div>`; return; }
 
-    res.classList.add(r.ok ? (r.avisos.length ? "warn" : "ok") : "bad");
+    tarjeta.classList.add(r.ok ? (r.avisos.length ? "warn" : "ok") : "bad");
     const items = [];
     if (r.vaciar !== null) {
       items.push(`<li><b>Vacía</b> la botella hasta <b>${f(r.vaciar)} bar</b><small>Tiene demasiado de algún gas para esta mezcla.</small></li>`);
@@ -272,7 +365,7 @@
     const m = r.mezclaResultante;
     const tAmb = Number.isFinite(aNum(estado.tAmb)) ? aNum(estado.tAmb) : 20;
     res.innerHTML = `
-      <div class="verdict">${r.ok ? "✓ Plan de carga" : "✗ Con estas botellas no llegas"}</div>
+      <div class="verdict">${r.ok ? "✓ Se puede hacer" : "✗ Con estas botellas no llegas"}</div>
       <ol class="pasos" style="list-style:none">${items.map((t, i) => t.replace(/^<li([^>]*)>/, `<li$1>${i + 1}º · `)).join("")}</ol>
       ${r.ok ? `<div class="mezclaFinal">${nombreMezcla(m)} a ${f(r.pResultante)} bar</div>
         <p class="sub" style="margin:0">O₂ ${p1(m.o2)} % · He ${p1(m.he)} % · N₂ ${p1(m.n2)} %</p>${infoBuceo(m)}` : ""}
@@ -282,8 +375,8 @@
   }
 
   function pintarSale() {
-    const res = el("mzResultadoSale");
-    res.className = "card result";
+    const res = el("mzResultadoSale"), tarjeta = el("mzResultadoSaleCard");
+    tarjeta.className = "card result" + (tarjeta.classList.contains("plegada") ? " plegada" : "");
     const adiciones = mz.adiciones.map((a) => {
       if (a.gas === "otro") return { o2: pct(a.o2), he: pctOCero(a.he), hasta: aNum(a.hasta) };
       const [, o2, he] = GAS_ADICION[a.gas];
@@ -291,7 +384,7 @@
     });
     const r = Mezclas.resultado({ ...datosBase(), adiciones });
     if (r.error) { res.innerHTML = `<div class="verdict" style="color:var(--muted)">${r.error}</div>`; return; }
-    res.classList.add("info");
+    tarjeta.classList.add("info");
     const m = r.mezcla;
     res.innerHTML = `
       <div class="verdict">Te sale: ${nombreMezcla(m)}</div>
@@ -303,6 +396,7 @@
   }
 
   function refrescar() {
+    pintarSugerida();
     pintarSelTanque(); pintarModoMz(); pintarFuentes(); pintarAdiciones();
     raiz.querySelectorAll('input[name="mzOrden"]').forEach((r) => (r.checked = r.value === mz.orden));
     calcularMz();

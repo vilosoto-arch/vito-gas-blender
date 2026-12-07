@@ -221,3 +221,32 @@ test("densidad del gas", () => {
   assert.equal(M.nivelDensidad(6.2), "ojo");
   assert.equal(M.nivelDensidad(6.3), "mal");
 });
+
+test("mezcla sugerida para una profundidad", () => {
+  const base = { ppO2: 1.4, endMax: 30, densidad: 5.2, o2Narcotico: true };
+  // 25 m: nitrox 40, sin helio
+  const a = M.mejorMezcla({ ...base, prof: 25 });
+  assert.equal(a.o2, 0.4); assert.equal(a.he, 0); assert.equal(a.heLimita, null);
+  // 30 m: EAN35 pasaría un poco de 5,2 g/L → 2 % de helio
+  assert.equal(M.mejorMezcla({ ...base, prof: 30 }).he, 0.02);
+  // 60 m: O2 20 %; la END pide He ≥ 43 %, la densidad algo más
+  const b = M.mejorMezcla({ ...base, prof: 60 });
+  assert.equal(b.o2, 0.2);
+  assert.ok(b.he >= 0.43);
+  assert.ok(b.end <= 30 + 1e-9);
+  assert.ok(b.densidad <= 5.2 + 1e-9);
+  assert.ok(b.ppO2 <= 1.4 + 1e-9);
+  assert.ok(Math.abs(b.o2 + b.he + b.n2 - 1) < 1e-9);
+  // 100 m: hipóxica
+  const c = M.mejorMezcla({ ...base, prof: 100 });
+  assert.ok(c.hipoxica); assert.equal(c.o2, 0.12);
+  assert.ok(c.end <= 30 + 1e-9 && c.densidad <= 5.2 + 1e-9);
+  // Si solo cuenta el N2, hace falta menos helio para la END
+  const d = M.mejorMezcla({ ...base, prof: 60, densidad: 9, o2Narcotico: false });
+  const e = M.mejorMezcla({ ...base, prof: 60, densidad: 9 });
+  assert.ok(d.he < e.he); assert.equal(e.heLimita, "end");
+  // Una densidad muy baja manda sobre la END
+  assert.equal(M.mejorMezcla({ ...base, prof: 40, densidad: 4 }).heLimita, "densidad");
+  assert.ok(M.mejorMezcla({ ...base, prof: 0 }).error);
+  assert.ok(M.mejorMezcla({ ...base, prof: 300, densidad: 1 }).error);
+});
