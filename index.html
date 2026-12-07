@@ -76,7 +76,9 @@
   details.card summary { cursor: pointer; font-size: 13px; letter-spacing: .08em; text-transform: uppercase;
     color: var(--accent); font-weight: 700; list-style: none; }
   details.card summary::-webkit-details-marker { display: none; }
-  details.card summary::after { content: " ▸"; } details.card[open] summary::after { content: " ▾"; }
+  .config > details.card { margin: 12px 0 0; padding: 12px 14px; border-color: var(--line); }
+  .config > details.card summary { font-size: 12.5px; }
+  details.card > summary::after { content: " ▸"; } details.card[open] > summary::after { content: " ▾"; }
   .card > h2.plegable { cursor: pointer; user-select: none; -webkit-user-select: none; }
   .card > h2.plegable::after { content: " ▾"; }
   .card.plegada > h2.plegable { margin-bottom: 0; } .card.plegada > h2.plegable::after { content: " ▸"; }
@@ -205,7 +207,10 @@
     </div>
   </section>
 
-  <section id="resultado" class="card result"></section>
+  <section id="resultadoCard" class="card result">
+    <h2>Resumen carga</h2>
+    <div id="resultado"></div>
+  </section>
 
   <section class="card">
     <h2 id="tituloTabla">Cargas sucesivas</h2>
@@ -359,58 +364,61 @@
     <section id="coResultado" class="card result costes info"></section>
   </div>
 
-  <details class="card" id="coReglasCard">
-    <summary>🤿 Inmersiones por carga</summary>
-    <p class="sub" style="margin:10px 0 8px;font-size:13px">Cuántas inmersiones te da la botella según la presión a la que queda cargada.
-      Cambia la presión donde empieza cada tramo y el número de inmersiones (a la derecha).</p>
-    <div class="regla cab"><span>Presión de la carga</span><span class="flecha"></span><span>Inmersiones</span><span style="width:40px"></span></div>
-    <div id="coReglas"></div>
-    <p class="sub" id="coReglasNada" style="margin:0 0 10px;font-size:14px"></p>
-    <p class="sub" id="coReglasMedias" style="margin:0 0 10px;font-size:13px;color:var(--warn)"></p>
-    <button class="anadir" id="coAnadirRegla">＋ Añadir fila</button>
-    <p class="error-msg" id="coReglasError"></p>
-  </details>
+  <details class="card config" id="configuracion">
+    <summary>⚙︎ Configuración</summary>
+    <details class="card" id="coReglasCard">
+      <summary>🤿 Inmersiones por carga</summary>
+      <p class="sub" style="margin:10px 0 8px;font-size:13px">Cuántas inmersiones te da la botella según la presión a la que queda cargada.
+        Cambia la presión donde empieza cada tramo y el número de inmersiones (a la derecha).</p>
+      <div class="regla cab"><span>Presión de la carga</span><span class="flecha"></span><span>Inmersiones</span><span style="width:40px"></span></div>
+      <div id="coReglas"></div>
+      <p class="sub" id="coReglasNada" style="margin:0 0 10px;font-size:14px"></p>
+      <p class="sub" id="coReglasMedias" style="margin:0 0 10px;font-size:13px;color:var(--warn)"></p>
+      <button class="anadir" id="coAnadirRegla">＋ Añadir fila</button>
+      <p class="error-msg" id="coReglasError"></p>
+    </details>
 
-  <details class="card bib" id="biblioteca">
-    <summary>📚 Mis botellas</summary>
-    <p class="sub" style="margin:10px 0 0">Guarda aquí tus nodrizas y botellas de carga. Luego podrás elegirlas
-      en el desplegable de cada nodriza y de la botella destino, y se rellenan solas.</p>
-    <h3>Nodrizas</h3><ul id="bibNodrizas"></ul>
-    <h3>Botellas de carga</h3><ul id="bibCargas"></ul>
+    <details class="card bib" id="biblioteca">
+      <summary>📚 Mis botellas</summary>
+      <p class="sub" style="margin:10px 0 0">Guarda aquí tus nodrizas y botellas de carga. Luego podrás elegirlas
+        en el desplegable de cada nodriza y de la botella destino, y se rellenan solas.</p>
+      <h3>Nodrizas</h3><ul id="bibNodrizas"></ul>
+      <h3>Botellas de carga</h3><ul id="bibCargas"></ul>
 
-    <div class="formbib">
-      <h2 id="bibTitulo" style="margin:0 0 10px">Añadir botella</h2>
-      <div class="segmento">
-        <label><input type="radio" name="bibTipo" value="nodriza" checked><span>Nodriza</span></label>
-        <label><input type="radio" name="bibTipo" value="carga"><span>De carga</span></label>
+      <div class="formbib">
+        <h2 id="bibTitulo" style="margin:0 0 10px">Añadir botella</h2>
+        <div class="segmento">
+          <label><input type="radio" name="bibTipo" value="nodriza" checked><span>Nodriza</span></label>
+          <label><input type="radio" name="bibTipo" value="carga"><span>De carga</span></label>
+        </div>
+        <label>Nombre<div class="field"><input id="bibNombre" class="texto" maxlength="40" placeholder="p. ej. Nodriza 50 L azul"></div></label>
+        <div class="row">
+          <label>Volumen<div class="field"><input id="bibVol" inputmode="decimal"><span class="unit">L</span></div></label>
+          <label>P. de trabajo<div class="field"><input id="bibPT" inputmode="decimal"><span class="unit">bar</span></div></label>
+        </div>
+        <button class="boton" id="bibGuardar">Añadir a la biblioteca</button>
+        <button class="boton sec" id="bibCancelar" style="display:none">Cancelar edición</button>
+        <p class="error-msg" id="bibError"></p>
       </div>
-      <label>Nombre<div class="field"><input id="bibNombre" class="texto" maxlength="40" placeholder="p. ej. Nodriza 50 L azul"></div></label>
-      <div class="row">
-        <label>Volumen<div class="field"><input id="bibVol" inputmode="decimal"><span class="unit">L</span></div></label>
-        <label>P. de trabajo<div class="field"><input id="bibPT" inputmode="decimal"><span class="unit">bar</span></div></label>
-      </div>
-      <button class="boton" id="bibGuardar">Añadir a la biblioteca</button>
-      <button class="boton sec" id="bibCancelar" style="display:none">Cancelar edición</button>
-      <p class="error-msg" id="bibError"></p>
-    </div>
-  </details>
+    </details>
 
-  <details class="card" id="ajustes">
-    <summary>⚙︎ Valores predeterminados</summary>
-    <p class="sub" style="margin:10px 0 0">Rellena la pantalla con tus datos habituales (nodrizas, volúmenes, presiones…)
-      y pulsa el botón para guardarlos. Los campos vacíos se guardan vacíos.</p>
-    <ul class="predet" id="listaPredet"></ul>
-    <button class="boton" id="guardarPredet">Guardar lo que hay en pantalla como predeterminado</button>
-    <p class="ok-msg" id="msgPredet"></p>
-    <p class="sub" style="margin:14px 0 0">Al abrir la app, mostrar:</p>
-    <label class="opcion"><input type="radio" name="alAbrir" value="ultimos"> Los últimos datos que usé</label>
-    <label class="opcion"><input type="radio" name="alAbrir" value="predet"> Mis valores predeterminados</label>
-    <p class="sub" style="margin:18px 0 0">Modelo de cálculo del gas:</p>
-    <label class="opcion"><input type="radio" name="modelo" value="real"> Gas real (recomendado): corrige el comportamiento del aire a alta presión</label>
-    <label class="opcion"><input type="radio" name="modelo" value="ideal"> Gas ideal: la fórmula sencilla de siempre</label>
-    <p class="sub" style="margin:18px 0 0">Para calcular la END (profundidad narcótica equivalente):</p>
-    <label class="opcion"><input type="radio" name="o2narc" value="si"> El O₂ cuenta como narcótico (recomendado; GUE, TDI…)</label>
-    <label class="opcion"><input type="radio" name="o2narc" value="no"> Solo cuenta el N₂</label>
+    <details class="card" id="ajustes">
+      <summary>📝 Valores predeterminados</summary>
+      <p class="sub" style="margin:10px 0 0">Rellena la pantalla con tus datos habituales (nodrizas, volúmenes, presiones…)
+        y pulsa el botón para guardarlos. Los campos vacíos se guardan vacíos.</p>
+      <ul class="predet" id="listaPredet"></ul>
+      <button class="boton" id="guardarPredet">Guardar lo que hay en pantalla como predeterminado</button>
+      <p class="ok-msg" id="msgPredet"></p>
+      <p class="sub" style="margin:14px 0 0">Al abrir la app, mostrar:</p>
+      <label class="opcion"><input type="radio" name="alAbrir" value="ultimos"> Los últimos datos que usé</label>
+      <label class="opcion"><input type="radio" name="alAbrir" value="predet"> Mis valores predeterminados</label>
+      <p class="sub" style="margin:18px 0 0">Modelo de cálculo del gas:</p>
+      <label class="opcion"><input type="radio" name="modelo" value="real"> Gas real (recomendado): corrige el comportamiento del aire a alta presión</label>
+      <label class="opcion"><input type="radio" name="modelo" value="ideal"> Gas ideal: la fórmula sencilla de siempre</label>
+      <p class="sub" style="margin:18px 0 0">Para calcular la END (profundidad narcótica equivalente):</p>
+      <label class="opcion"><input type="radio" name="o2narc" value="si"> El O₂ cuenta como narcótico (recomendado; GUE, TDI…)</label>
+      <label class="opcion"><input type="radio" name="o2narc" value="no"> Solo cuenta el N₂</label>
+    </details>
   </details>
 
   <details class="card" id="copiaSeg">
@@ -426,7 +434,7 @@
     <p class="error-msg" id="copiaError"></p>
   </details>
 
-  <p class="nota">Cálculo orientativo (gas real con datos de NIST, o gas ideal: se elige en ⚙︎). Verifica siempre con manómetro
+  <p class="nota">Cálculo orientativo (gas real con datos de NIST, o gas ideal: se elige en ⚙︎ Configuración). Verifica siempre con manómetro
     y analizador. Trasvasa despacio: el gas se calienta y la presión baja al enfriarse.
     Con O₂ &gt; 40 % usa material limpio para oxígeno.</p>
 </main>
@@ -556,7 +564,8 @@
   let ultimoCalculo = null; // { datos, x } para poder registrar la carga
   function pintarResultado(datos) {
     const res = el("resultado");
-    res.className = "card result";
+    const tarjeta = el("resultadoCard");
+    tarjeta.className = "card result" + (tarjeta.classList.contains("plegada") ? " plegada" : "");
     ultimoCalculo = null;
     const x = GasCalc.cascada(datos);
     if (x.error) { res.innerHTML = `<div class="verdict" style="color:var(--muted)">${x.error}</div>`; return; }
@@ -576,7 +585,7 @@
     let [clase, texto] = veredictos[x.estado];
     x.avisos.push(...datos.avisosExtra);
     if (x.avisos.length && (clase === "ok" || clase === "info")) clase = "warn";
-    res.classList.add(clase);
+    tarjeta.classList.add(clase);
     const hayCarga = ["alcanzado", "noAlcanzado", "igualado"].includes(x.estado);
 
     let detalle;
@@ -648,6 +657,7 @@
     if (e.target.id !== "irTramos") return;
     e.preventDefault();
     const card = el("coReglasCard");
+    el("configuracion").open = true;
     card.open = true;
     card.scrollIntoView({ behavior: "smooth", block: "start" });
   });

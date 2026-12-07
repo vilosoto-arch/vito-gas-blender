@@ -1,7 +1,7 @@
 // Service worker: guarda la app en el teléfono para que funcione SIN CONEXIÓN.
 // IMPORTANTE: cada vez que se publique una versión nueva, cambiar VERSION (si no, los
 // teléfonos seguirán usando la copia guardada).
-const VERSION = "2026-12-07-0954";
+const VERSION = "2026-12-07-1010";
 const CACHE = `vito-gas-blender-${VERSION}`;
 const ARCHIVOS = [
   "./",

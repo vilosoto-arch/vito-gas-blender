@@ -72,7 +72,7 @@
     filas.push(fila("Prof. máx. 5,2 / 6,2 g/L", `${f(Math.floor(dRec))} / ${f(Math.floor(dMax))} m`));
 
     return `<div class="buceo">${filas.join("")}
-      <small>END ${o2narc ? "con el O₂ como narcótico" : "contando solo el N₂"} (se cambia en ⚙︎). EAD: para la descompresión, equivale al aire.
+      <small>END ${o2narc ? "con el O₂ como narcótico" : "contando solo el N₂"} (se cambia en ⚙︎ Configuración → Valores predeterminados). EAD: para la descompresión, equivale al aire.
       Densidad: recomendado hasta 5,2 g/L, máximo 6,2 g/L (cuanto más denso, más cuesta respirar y más CO₂ se retiene).</small>
       ${tablaProfundidad(m, Math.max(mod16, dMax, conD ? D : 0))}</div>`;
   }

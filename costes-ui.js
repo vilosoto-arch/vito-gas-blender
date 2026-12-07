@@ -102,7 +102,7 @@
     const todas = [...Biblioteca.deTipo(biblioteca, "carga"), ...Biblioteca.deTipo(biblioteca, "nodriza")];
     el("coCentroPrecios").innerHTML = todas.length ? todas.map((b) => `<div class="precio-bot"><span>${esc(b.nombre)} <small style="color:var(--muted)">${f(b.volumen)} L</small></span>
       <div class="field"><input data-precio-bot="${b.id}" inputmode="decimal" value="${Number.isFinite(precios[b.id]) ? String(precios[b.id]).replace(".", ",") : ""}"><span class="unit">€</span></div></div>`).join("")
-      : `<p class="sub" style="margin:0 0 8px;font-size:13px">Primero añade tus botellas en «📚 Mis botellas».</p>`;
+      : `<p class="sub" style="margin:0 0 8px;font-size:13px">Primero añade tus botellas en ⚙︎ Configuración → «📚 Mis botellas».</p>`;
   }
   function limpiarFormCentro() {
     editandoCentro = null;
