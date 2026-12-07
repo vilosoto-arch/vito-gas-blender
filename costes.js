@@ -1,147 +1,161 @@
-// Análisis de costes de carga: centro de buceo vs. trasvase en casa desde nodrizas. Sin interfaz.
-// Fracciones de gas de 0 a 1, presiones en bar, volúmenes en litros, precios en euros.
+// Análisis de costes de carga (pensado para circuito cerrado). Sin interfaz.
+// Presiones en bar, volúmenes en litros, precios: € por carga o céntimos de € por litro.
 //
-// Cómo cobra el centro (lo que se ha acordado):
-//  - Aire: precio fijo por carga (de tu botella, o de cada nodriza).
-//  - O2 y He: por litros (€ por 1000 L).  Una mezcla en el centro = carga de aire + O2 y He por litros.
-// En casa:
-//  - El aire sale de las nodrizas: su coste es lo que cuesta cargarlas en el centro, repartido entre
-//    todas las cargas (e inmersiones) que dan hasta que ya no llenan lo suficiente.
-//  - El O2 y el He se pagan por litros igual que en el centro.
+//  - Cada CENTRO tiene: precio fijo por carga de cada botella (varía según la botella y el centro)
+//    y precio del O2 y del He en céntimos/litro.
+//  - Litros cobrados = volumen × presión que se añade (como lo calculan los centros).
+//  - Inmersiones por carga: tabla configurable «con X bar o más → N inmersiones».
 
 const Costes = (() => {
   const G = typeof GasCalc !== "undefined" ? GasCalc : require("./gas.js");
-  const M = typeof Mezclas !== "undefined" ? Mezclas : require("./mezclas.js");
   const esNum = (n) => typeof n === "number" && isFinite(n);
-  const AIRE = { o2: 0.209, he: 0 };
-  const MAX_CARGAS = 60;
+  const MAX_CARGAS = 100;
+  const MEZCLA = { aire: undefined, o2: { o2: 1, n2: 0, he: 0 }, he: { o2: 0, n2: 0, he: 1 } };
 
-  const esAire = (o2, he) => he < 0.001 && Math.abs(o2 - 0.209) < 0.006;
+  // ---------- Inmersiones por carga ----------
+  const reglasOriginales = () => [{ desde: 180, inm: 3 }, { desde: 150, inm: 2 }, { desde: 120, inm: 1 }];
 
-  /**
-   * Gas que se gasta en una inmersión.
-   *  { modo: "bar", bar }                   → bar por inmersión (directo)
-   *  { modo: "perfil", sac, prof, min }     → SAC (L/min en superficie) × presión absoluta media × minutos
-   * @returns { bar, litros } o { error }
-   */
-  function gastoInmersion(c, vBotella) {
-    if (!c) return { error: "Indica cuánto gas gastas por inmersión." };
-    if (c.modo === "perfil") {
-      if (!esNum(c.sac) || c.sac <= 0) return { error: "Pon tu consumo en superficie (L/min)." };
-      if (!esNum(c.prof) || c.prof < 0) return { error: "Pon la profundidad media." };
-      if (!esNum(c.min) || c.min <= 0) return { error: "Pon los minutos de inmersión." };
-      const litros = c.sac * (1 + c.prof / 10) * c.min;
-      return { litros, bar: litros / vBotella };
+  /** Ordena y comprueba la tabla. Devuelve { lista } o { error }. */
+  function validarReglas(reglas) {
+    if (!Array.isArray(reglas) || !reglas.length) return { error: "Añade al menos una fila." };
+    for (const r of reglas) {
+      if (!esNum(r.desde) || r.desde <= 0) return { error: "Cada fila necesita una presión mayor que 0." };
+      if (!esNum(r.inm) || r.inm < 1 || Math.floor(r.inm) !== r.inm) return { error: "Las inmersiones deben ser un número entero (1, 2, 3…)." };
     }
-    if (!esNum(c.bar) || c.bar <= 0) return { error: "Pon los bar que gastas por inmersión." };
-    return { bar: c.bar, litros: c.bar * vBotella };
+    const lista = [...reglas].sort((a, b) => b.desde - a.desde);
+    for (let i = 1; i < lista.length; i++) {
+      if (lista[i].desde === lista[i - 1].desde) return { error: "Hay dos filas con la misma presión." };
+      if (lista[i].inm >= lista[i - 1].inm) return { error: "A menos presión, menos inmersiones: revisa la tabla." };
+    }
+    return { lista };
   }
 
-  /** Inmersiones completas que da una botella cargada a pCarga, guardando la reserva. */
-  const inmersiones = (pCarga, reserva, bar) => Math.max(0, Math.floor((pCarga - reserva) / bar + 1e-9));
-
-  /**
-   * Cargas sucesivas de aire desde las nodrizas (en cascada), buceando entre carga y carga.
-   * La botella llega a cada carga con lo que le sobró de la anterior.
-   * Se para cuando una carga no da para ninguna inmersión.
-   */
-  function simularCasa(d, bar) {
-    let presiones = Array.from({ length: d.nodriza.cantidad }, () => d.nodriza.p);
-    let pBotella = d.reserva;
-    const cargas = [];
-    let litros = 0, total = 0;
-    while (cargas.length < MAX_CARGAS) {
-      const x = G.cascada({
-        nodrizas: presiones.map((p) => ({ p, v: d.nodriza.v })),
-        pDestino: pBotella, vDestino: d.vBotella, pObjetivo: d.pCarga, modelo: d.modelo,
-      });
-      if (x.error || !["alcanzado", "noAlcanzado", "igualado"].includes(x.estado)) break;
-      const n = inmersiones(x.pDestinoFinal, d.reserva, bar);
-      if (n < 1) break;
-      cargas.push({ n: cargas.length + 1, pAntes: pBotella, pFinal: x.pDestinoFinal, inmersiones: n,
-                    completa: x.estado === "alcanzado" });
-      litros += x.litros;
-      total += n;
-      presiones = x.nodrizasFinal;
-      pBotella = x.pDestinoFinal - n * bar;
-    }
-    return { cargas, inmersiones: total, litros, nodrizasFinal: presiones };
+  /** Inmersiones que da una carga (la presión se redondea a bar enteros, como se lee en el manómetro). */
+  function inmersiones(p, reglas) {
+    const pr = Math.round(p);
+    const r = [...reglas].sort((a, b) => b.desde - a.desde).find((x) => pr >= x.desde);
+    return r ? r.inm : 0;
   }
 
-  /**
-   * Análisis completo.
-   * d: { vBotella, pCarga, reserva, consumo, o2, he, modelo,
-   *      precios: { cargaAire, o2, he, cargaNodriza },   (cargaAire/cargaNodriza: € por carga; o2/he: € por 1000 L)
-   *      nodriza: { v, p, cantidad } | null }
-   * @returns { gasto, inmersionesCarga, mezcla, centro, casa, ahorro } o { error }
-   */
-  function analizar(d) {
-    if (!esNum(d.vBotella) || d.vBotella <= 0) return { error: "Pon el volumen de tu botella." };
-    if (!esNum(d.pCarga) || d.pCarga <= 0) return { error: "Pon la presión a la que cargas tu botella." };
-    if (!esNum(d.reserva) || d.reserva < 0) return { error: "Pon la reserva (presión con la que terminas)." };
-    if (d.reserva >= d.pCarga) return { error: "La reserva tiene que ser menor que la presión de carga." };
-    const o2 = esNum(d.o2) ? d.o2 : AIRE.o2, he = esNum(d.he) ? d.he : 0;
-    const gasto = gastoInmersion(d.consumo, d.vBotella);
-    if (gasto.error) return gasto;
-    const N = inmersiones(d.pCarga, d.reserva, gasto.bar);
-    if (N < 1) return { error: `Con una carga a ${Math.round(d.pCarga)} bar no te llega para una inmersión (gastas ${Math.round(gasto.bar)} bar y guardas ${Math.round(d.reserva)} de reserva).`, gasto };
-
-    const p = d.precios || {};
-    const aire = esAire(o2, he);
-    const avisos = [];
-
-    // Gases que hay que añadir para volver a cargar la mezcla (la botella llega con lo que sobra).
-    let litros = { o2: 0, he: 0, aire: 0 };
-    const pSobra = d.pCarga - N * gasto.bar;
-    if (!aire) {
-      const plan = M.planificar({ vTanque: d.vBotella, pInicial: pSobra, o2Inicial: o2, heInicial: he,
-                                  pFinal: d.pCarga, o2Final: o2, heFinal: he, modelo: d.modelo });
-      if (plan.error) return { error: plan.error };
-      for (const paso of plan.pasos) litros[paso.gas] += paso.litros;
+  // ---------- Centros ----------
+  // { id, nombre, precios: { [idBotella]: € por carga }, o2: c€/L, he: c€/L }
+  function guardarCentro(lista, c) {
+    const nombre = String(c.nombre ?? "").trim();
+    if (!nombre) return { error: "Ponle un nombre al centro." };
+    for (const g of ["o2", "he"]) if (esNum(c[g]) && c[g] < 0) return { error: "Los precios no pueden ser negativos." };
+    const precios = {};
+    for (const [id, v] of Object.entries(c.precios || {})) {
+      if (!esNum(v)) continue;
+      if (v < 0) return { error: "Los precios no pueden ser negativos." };
+      precios[id] = v;
     }
-    const precioGases = (l) => (l.o2 / 1000) * (p.o2 || 0) + (l.he / 1000) * (p.he || 0);
-    if (!aire && litros.o2 > 0 && !esNum(p.o2)) avisos.push("Falta el precio del O₂: no se ha contado.");
-    if (!aire && litros.he > 0 && !esNum(p.he)) avisos.push("Falta el precio del He: no se ha contado.");
+    const limpio = { id: c.id || "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                     nombre, precios, o2: esNum(c.o2) ? c.o2 : null, he: esNum(c.he) ? c.he : null };
+    const existe = lista.some((x) => x.id === limpio.id);
+    return { lista: existe ? lista.map((x) => (x.id === limpio.id ? limpio : x)) : [...lista, limpio], centro: limpio };
+  }
+  const borrarCentro = (lista, id) => lista.filter((c) => c.id !== id);
+
+  // ---------- Coste de una carga ----------
+  const litros = (v, pDesde, pHasta) => Math.max(0, v * (pHasta - Math.max(0, pDesde || 0)));
+
+  /**
+   * Coste de cargar una botella en un centro.
+   * modo: "carga" (precio fijo de esa botella en ese centro) | "o2" | "he" (por litros).
+   * @returns { coste, litros, modo } o { error }
+   */
+  function costeCarga({ centro, botella, modo, pDesde = 0, pHasta }) {
+    if (!centro) return { error: "Elige un centro." };
+    if (!botella || !esNum(botella.v) || botella.v <= 0) return { error: "Elige la botella." };
+    if (modo === "carga") {
+      const precio = centro.precios?.[botella.id];
+      if (!esNum(precio)) return { error: `En «${centro.nombre}» no has puesto el precio de carga de «${botella.nombre || "esta botella"}».` };
+      return { coste: precio, litros: esNum(pHasta) ? litros(botella.v, pDesde, pHasta) : null, modo };
+    }
+    if (modo !== "o2" && modo !== "he") return { error: "Elige cómo se cobra." };
+    if (!esNum(pHasta) || pHasta <= 0) return { error: "Pon la presión de carga." };
+    if (esNum(pDesde) && pDesde >= pHasta) return { error: "La botella ya tiene esa presión o más." };
+    const cts = centro[modo];
+    if (!esNum(cts)) return { error: `En «${centro.nombre}» no has puesto el precio del ${modo === "o2" ? "O₂" : "helio"}.` };
+    const l = litros(botella.v, pDesde, pHasta);
+    return { coste: (l * cts) / 100, litros: l, modo, centimosLitro: cts };
+  }
+
+  // ---------- Centro vs. trasvase en casa ----------
+  /**
+   * d: { centro, botella: { id, nombre, v, pCarga }, modo (cobro de tu botella),
+   *      modoNodrizas (cobro de las nodrizas; si falta, el mismo), pLlega, reglas, modelo,
+   *      nodrizas: [{ id, nombre, v, p }] }
+   * Casa: la botella se carga una y otra vez desde las nodrizas (en cascada, de menos a más presión);
+   * cada vez llega con pLlega. Se para cuando una carga ya no da para ninguna inmersión.
+   * Lo que cuesta volver a llenar las nodrizas: su precio por carga, o los litros que les faltan.
+   */
+  function comparar(d) {
+    const b = d.botella;
+    if (!b || !esNum(b.v) || b.v <= 0) return { error: "Elige la botella que cargas." };
+    if (!esNum(b.pCarga) || b.pCarga <= 0) return { error: "Pon a cuánto la cargan en el centro." };
+    if (!esNum(d.pLlega) || d.pLlega < 0) return { error: "Pon con cuánta presión llega la botella a cargar." };
+    if (d.pLlega >= b.pCarga) return { error: "La botella llega con más presión de la que se carga." };
+    const vr = validarReglas(d.reglas);
+    if (vr.error) return { error: "Tabla de inmersiones: " + vr.error };
+    const reglas = vr.lista;
+    const modoNod = d.modoNodrizas || d.modo;
+    // Gas que se trasvasa (para el factor Z): el que se cobra por litros, si lo hay; si no, aire.
+    const gas = ["o2", "he"].includes(modoNod) ? modoNod : ["o2", "he"].includes(d.modo) ? d.modo : "aire";
 
     // --- Centro ---
-    let centro = null;
-    if (esNum(p.cargaAire)) {
-      const coste = p.cargaAire + (aire ? 0 : precioGases(litros));
-      centro = { coste, inmersiones: N, porInmersion: coste / N };
-    }
+    const nCentro = inmersiones(b.pCarga, reglas);
+    const cc = costeCarga({ centro: d.centro, botella: b, modo: d.modo, pDesde: d.pLlega, pHasta: b.pCarga });
+    const centro = { inmersiones: nCentro, ...(cc.error ? { error: cc.error } : { coste: cc.coste, litros: cc.litros }) };
+    if (!cc.error && nCentro > 0) centro.porInmersion = cc.coste / nCentro;
 
-    // --- Casa (nodrizas) ---
+    // --- Casa ---
+    const nodrizas = (d.nodrizas || []).filter((n) => esNum(n.v) && n.v > 0 && esNum(n.p) && n.p > 0);
     let casa = null;
-    const nz = d.nodriza;
-    if (nz && esNum(nz.v) && nz.v > 0 && esNum(nz.p) && nz.p > 0 && esNum(nz.cantidad) && nz.cantidad >= 1) {
-      const sim = simularCasa({ ...d, nodriza: { ...nz, cantidad: Math.floor(nz.cantidad) } }, gasto.bar);
-      const costeNodrizas = esNum(p.cargaNodriza) ? p.cargaNodriza * Math.floor(nz.cantidad) : null;
-      if (!sim.cargas.length) {
-        casa = { cargas: [], inmersiones: 0, sinCargas: true };
-      } else {
-        const eurosLitro = costeNodrizas !== null && sim.litros > 0 ? costeNodrizas / sim.litros : null;
-        casa = { ...sim, costeNodrizas, eurosMilLitros: eurosLitro !== null ? eurosLitro * 1000 : null };
-        if (eurosLitro !== null) {
-          if (aire) {
-            casa.porInmersion = costeNodrizas / sim.inmersiones;
-          } else {
-            // Mezcla: el aire de relleno sale de las nodrizas (a su coste por litro); O2 y He por litros.
-            casa.costeCarga = litros.aire * eurosLitro + precioGases(litros);
-            casa.porInmersion = casa.costeCarga / N;
-          }
-        }
+    if (nodrizas.length) {
+      let presiones = nodrizas.map((n) => n.p);
+      const cargas = [];
+      let total = 0;
+      while (cargas.length < MAX_CARGAS) {
+        const x = G.cascada({ nodrizas: presiones.map((p, i) => ({ p, v: nodrizas[i].v })),
+                              pDestino: d.pLlega, vDestino: b.v, pObjetivo: b.pCarga,
+                              modelo: d.modelo, mezcla: MEZCLA[gas] });
+        if (x.error || !["alcanzado", "noAlcanzado", "igualado"].includes(x.estado)) break;
+        const n = inmersiones(x.pDestinoFinal, reglas);
+        if (n < 1) break;
+        cargas.push({ n: cargas.length + 1, pFinal: x.pDestinoFinal, inmersiones: n, completa: x.estado === "alcanzado" });
+        total += n;
+        presiones = x.nodrizasFinal;
+      }
+      // Volver a llenar cada nodriza en el centro.
+      let coste = 0, faltaPrecio = null;
+      const detalle = nodrizas.map((n, i) => {
+        const r = costeCarga({ centro: d.centro, botella: n, modo: modoNod, pDesde: presiones[i], pHasta: n.p });
+        if (r.error) { faltaPrecio = faltaPrecio || r.error; return { nombre: n.nombre, pFinal: presiones[i] }; }
+        coste += r.coste;
+        return { nombre: n.nombre, pFinal: presiones[i], coste: r.coste, litros: r.litros };
+      });
+      casa = { cargas, inmersiones: total, nodrizas: detalle };
+      if (faltaPrecio) casa.error = faltaPrecio;
+      else {
+        casa.coste = coste;
+        if (total > 0) casa.porInmersion = coste / total;
       }
     }
 
-    const ahorro = centro && casa && esNum(casa.porInmersion)
-      ? { porInmersion: centro.porInmersion - casa.porInmersion,
-          porciento: (1 - casa.porInmersion / centro.porInmersion) * 100 }
-      : null;
-
-    return { gasto, inmersionesCarga: N, pSobra, aire, litros, centro, casa, ahorro, avisos };
+    // --- Comparación ---
+    let comparacion = null;
+    if (casa && casa.inmersiones > 0 && nCentro > 0) {
+      comparacion = { cargasEquivalentes: casa.inmersiones / nCentro };
+      if (esNum(centro.coste) && esNum(casa.coste)) {
+        comparacion.costeCentro = comparacion.cargasEquivalentes * centro.coste;
+        comparacion.ahorro = comparacion.costeCentro - casa.coste;
+      }
+    }
+    return { reglas, centro, casa, comparacion };
   }
 
-  const api = { gastoInmersion, inmersiones, simularCasa, analizar, esAire };
+  const api = { reglasOriginales, validarReglas, inmersiones, guardarCentro, borrarCentro, litros, costeCarga, comparar };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   return api;
 })();

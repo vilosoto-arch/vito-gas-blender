@@ -50,8 +50,9 @@
   td { text-align: right; padding: 8px 6px; border-top: 1px solid var(--line); }
   th:first-child, td:first-child { text-align: left; }
   td.verde { color: var(--ok); font-weight: 600; } td.amarillo { color: #f5d742; font-weight: 600; }
-  td.rojo { color: var(--bad); font-weight: 600; }
-  .leyenda { display: flex; gap: 14px; font-size: 13px; color: var(--muted); margin: 0 0 8px; }
+  td.rojo { color: var(--bad); font-weight: 600; } td.gris { color: var(--muted); }
+  .leyenda { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); margin: 0 0 8px; }
+  .leyenda span { white-space: nowrap; }
   .leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
   .result.info { border-color: var(--accent); } .info .verdict { color: var(--accent); }
   .resumen { margin: 0 0 10px; font-size: 15px; }
@@ -76,6 +77,10 @@
     color: var(--accent); font-weight: 700; list-style: none; }
   details.card summary::-webkit-details-marker { display: none; }
   details.card summary::after { content: " ▸"; } details.card[open] summary::after { content: " ▾"; }
+  .card > h2.plegable { cursor: pointer; user-select: none; -webkit-user-select: none; }
+  .card > h2.plegable::after { content: " ▾"; }
+  .card.plegada > h2.plegable { margin-bottom: 0; } .card.plegada > h2.plegable::after { content: " ▸"; }
+  .card.plegada > :not(h2) { display: none !important; }
   .predet { margin: 12px 0 0; padding: 0; list-style: none; font-size: 15px; }
   .predet li { display: flex; justify-content: space-between; padding: 6px 0; border-top: 1px solid var(--line); }
   .predet li span:last-child { font-weight: 600; }
@@ -129,6 +134,19 @@
   .buceo .fila span:last-child { font-weight: 700; }
   .buceo .mal { color: var(--bad); } .buceo .ojo { color: var(--warn); }
   .buceo small { color: var(--muted); font-size: 12.5px; }
+  .subtit { margin: 14px 0 6px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .regla { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; font-size: 15px; }
+  .regla .field { margin-top: 0; } .regla input { width: 100%; font-size: 20px; padding: 8px 6px; text-align: center; }
+  .regla .fdesde { width: 66px; flex: none; } .regla .finm { width: 46px; flex: none; }
+  .regla .omas { color: var(--muted); white-space: nowrap; font-size: 14px; }
+  .regla .flecha { flex: 1; text-align: center; color: var(--muted); }
+  .regla.cab { font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+  .lista-centros { list-style: none; padding: 0; margin: 10px 0; }
+  .lista-centros li { display: flex; gap: 8px; align-items: center; background: var(--bg); border-radius: 12px; padding: 8px 10px; margin-bottom: 6px; }
+  .lista-centros .nom { flex: 1; min-width: 0; } .lista-centros small { display: block; color: var(--muted); font-size: 12.5px; }
+  .lista-centros button { flex: none; width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: none; color: var(--text); font-size: 18px; }
+  .precio-bot { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 15px; }
+  .precio-bot span { flex: 1; min-width: 0; } .precio-bot .field { width: 120px; flex: none; }
   .costes .fila { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: 15px; }
   .costes .fila span:last-child { font-weight: 700; text-align: right; }
   .costes .grande { font-size: 22px; font-weight: 800; color: var(--accent); }
@@ -273,67 +291,85 @@
   </div>
 
   <div id="modCostes" hidden>
-    <p class="sub" style="margin:-4px 0 12px;font-size:13px">Cuánto te cuesta cada inmersión cargando en el centro o trasvasando en casa desde tus nodrizas.</p>
+    <p class="sub" style="margin:-4px 0 12px;font-size:13px">Precios de tus centros, coste de cada carga y cuánto sacas trasvasando en casa.</p>
 
-    <section class="card">
-      <h2>Tu botella</h2>
-      <select class="selbib" id="coSelBotella" aria-label="Elegir botella de carga de la biblioteca"></select>
-      <div class="row">
-        <label>Volumen<div class="field"><input data-co="vBotella" inputmode="decimal"><span class="unit">L</span></div></label>
-        <label>La cargo a<div class="field"><input data-co="pCarga" inputmode="decimal"><span class="unit">bar</span></div></label>
-      </div>
-      <div class="row">
-        <label>O₂<div class="field"><input data-co="o2" inputmode="decimal" placeholder="21"><span class="unit">%</span></div></label>
-        <label>He<div class="field"><input data-co="he" inputmode="decimal" placeholder="0"><span class="unit">%</span></div></label>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>Gas por inmersión</h2>
-      <div class="segmento">
-        <label><input type="radio" name="coModo" value="bar"><span>Bar por inmersión</span></label>
-        <label><input type="radio" name="coModo" value="perfil"><span>Consumo y perfil</span></label>
-      </div>
-      <div id="coModoBar">
-        <label>Gasto por inmersión<div class="field"><input data-co="bar" inputmode="decimal"><span class="unit">bar</span></div></label>
-      </div>
-      <div id="coModoPerfil" hidden>
-        <label>Consumo en superficie (SAC)<div class="field"><input data-co="sac" inputmode="decimal"><span class="unit">L/min</span></div></label>
+    <details class="card" id="coCentrosCard">
+      <summary>🏪 Mis centros</summary>
+      <ul class="lista-centros" id="coCentros"></ul>
+      <div class="formbib">
+        <h2 id="coCentroTitulo" style="margin:0 0 10px">Añadir centro</h2>
+        <label>Nombre<div class="field"><input id="coCentroNombre" class="texto" maxlength="40" placeholder="p. ej. Centro de buceo X"></div></label>
         <div class="row">
-          <label>Prof. media<div class="field"><input data-co="prof" inputmode="decimal"><span class="unit">m</span></div></label>
-          <label>Duración<div class="field"><input data-co="min" inputmode="decimal"><span class="unit">min</span></div></label>
+          <label>O₂<div class="field"><input id="coCentroO2" inputmode="decimal"><span class="unit">c€/L</span></div></label>
+          <label>Helio<div class="field"><input id="coCentroHe" inputmode="decimal"><span class="unit">c€/L</span></div></label>
         </div>
+        <p class="sub" style="margin:4px 0 6px;font-size:13px">Precio por carga de cada botella (deja vacías las que no cargues ahí):</p>
+        <div id="coCentroPrecios"></div>
+        <button class="boton" id="coCentroGuardar">Añadir centro</button>
+        <button class="boton sec" id="coCentroCancelar" style="display:none">Cancelar edición</button>
+        <p class="error-msg" id="coCentroError"></p>
       </div>
-      <label>Reserva (con la que sales del agua)<div class="field"><input data-co="reserva" inputmode="decimal"><span class="unit">bar</span></div></label>
-      <p class="sub" id="coGasto" style="margin:4px 0 0;font-size:13px"></p>
+    </details>
+
+    <section class="card">
+      <h2>💶 ¿Cuánto cuesta esta carga?</h2>
+      <select class="selbib" id="coCalcCentro" aria-label="Centro"></select>
+      <select class="selbib" id="coCalcBotella" aria-label="Botella"></select>
+      <label id="coCalcVolLbl">Volumen<div class="field"><input data-co="vCalc" inputmode="decimal"><span class="unit">L</span></div></label>
+      <div class="segmento">
+        <label><input type="radio" name="coCalcModo" value="carga"><span>Por carga</span></label>
+        <label><input type="radio" name="coCalcModo" value="o2"><span>O₂ (litros)</span></label>
+        <label><input type="radio" name="coCalcModo" value="he"><span>He (litros)</span></label>
+      </div>
+      <div class="row">
+        <label>Llega con<div class="field"><input data-co="llegaCalc" inputmode="decimal" placeholder="0"><span class="unit">bar</span></div></label>
+        <label>Cargar a<div class="field"><input data-co="cargaCalc" inputmode="decimal"><span class="unit">bar</span></div></label>
+      </div>
+      <div id="coCalcRes" class="costes"></div>
     </section>
 
     <section class="card">
-      <h2>Precios del centro</h2>
-      <label>Carga de aire de tu botella<div class="field"><input data-co="precioAire" inputmode="decimal"><span class="unit">€</span></div></label>
-      <div class="row">
-        <label>O₂<div class="field"><input data-co="precioO2" inputmode="decimal"><span class="unit">€/m³</span></div></label>
-        <label>He<div class="field"><input data-co="precioHe" inputmode="decimal"><span class="unit">€/m³</span></div></label>
+      <h2>⚖️ Centro vs. trasvase en casa</h2>
+      <select class="selbib" id="coCmpCentro" aria-label="Centro"></select>
+      <h3 class="subtit">Tu botella</h3>
+      <select class="selbib" id="coCmpBotella" aria-label="Botella que cargas"></select>
+      <p class="sub" style="margin:0 0 2px;font-size:13px">Cómo te la cobra el centro:</p>
+      <div class="segmento">
+        <label><input type="radio" name="coCmpModo" value="carga"><span>Por carga</span></label>
+        <label><input type="radio" name="coCmpModo" value="o2"><span>O₂ (litros)</span></label>
+        <label><input type="radio" name="coCmpModo" value="he"><span>He (litros)</span></label>
       </div>
-      <p class="sub" style="margin:0;font-size:13px">1 m³ = 1000 litros de gas. Una mezcla en el centro se calcula como la carga de aire más el O₂ y el He que lleva.</p>
+      <div class="row">
+        <label id="coCmpVolLbl">Volumen<div class="field"><input data-co="vCmp" inputmode="decimal"><span class="unit">L</span></div></label>
+        <label>El centro la carga a<div class="field"><input data-co="cargaCmp" inputmode="decimal"><span class="unit">bar</span></div></label>
+      </div>
+      <label>Llega a cargar con<div class="field"><input data-co="llegaCmp" inputmode="decimal"><span class="unit">bar</span></div></label>
+      <h3 class="subtit">Tus nodrizas en casa</h3>
+      <p class="sub" style="margin:0 0 2px;font-size:13px">Cómo te cobra el centro rellenarlas:</p>
+      <div class="segmento">
+        <label><input type="radio" name="coCmpModoNod" value="carga"><span>Por carga</span></label>
+        <label><input type="radio" name="coCmpModoNod" value="o2"><span>O₂ (litros)</span></label>
+        <label><input type="radio" name="coCmpModoNod" value="he"><span>He (litros)</span></label>
+      </div>
+      <div id="coNodrizas"></div>
+      <button class="anadir" id="coAnadirNodriza">＋ Añadir nodriza</button>
+      <p class="sub" style="margin:8px 0 0;font-size:13px">Se trasvasa en cascada (de la nodriza con menos presión a la de más) y se repite hasta que la carga ya no da para una inmersión.</p>
     </section>
 
-    <section class="card">
-      <h2>Nodrizas en casa</h2>
-      <select class="selbib" id="coSelNodriza" aria-label="Elegir nodriza de la biblioteca"></select>
-      <div class="row">
-        <label>Volumen<div class="field"><input data-co="vNodriza" inputmode="decimal"><span class="unit">L</span></div></label>
-        <label>Cargada a<div class="field"><input data-co="pNodriza" inputmode="decimal"><span class="unit">bar</span></div></label>
-      </div>
-      <div class="row">
-        <label>Cuántas<div class="field"><input data-co="cantidad" inputmode="numeric"><span class="unit">uds</span></div></label>
-        <label>Carga de cada una<div class="field"><input data-co="precioNodriza" inputmode="decimal"><span class="unit">€</span></div></label>
-      </div>
-      <p class="sub" style="margin:0;font-size:13px">Se trasvasa en cascada y vas buceando entre carga y carga, hasta que las nodrizas ya no dan para una inmersión más.</p>
-    </section>
-
-    <section id="coResultado" class="card result"></section>
+    <section id="coResultado" class="card result costes info"></section>
   </div>
+
+  <details class="card" id="coReglasCard">
+    <summary>🤿 Inmersiones por carga</summary>
+    <p class="sub" style="margin:10px 0 8px;font-size:13px">Cuántas inmersiones te da la botella según la presión a la que queda cargada.
+      Cambia la presión donde empieza cada tramo y el número de inmersiones (a la derecha).</p>
+    <div class="regla cab"><span>Presión de la carga</span><span class="flecha"></span><span>Inmersiones</span><span style="width:40px"></span></div>
+    <div id="coReglas"></div>
+    <p class="sub" id="coReglasNada" style="margin:0 0 10px;font-size:14px"></p>
+    <p class="sub" id="coReglasMedias" style="margin:0 0 10px;font-size:13px;color:var(--warn)"></p>
+    <button class="anadir" id="coAnadirRegla">＋ Añadir fila</button>
+    <p class="error-msg" id="coReglasError"></p>
+  </details>
 
   <details class="card bib" id="biblioteca">
     <summary>📚 Mis botellas</summary>
@@ -353,7 +389,6 @@
         <label>Volumen<div class="field"><input id="bibVol" inputmode="decimal"><span class="unit">L</span></div></label>
         <label>P. de trabajo<div class="field"><input id="bibPT" inputmode="decimal"><span class="unit">bar</span></div></label>
       </div>
-      <label>Precio de la carga de aire en el centro (opcional)<div class="field"><input id="bibPrecio" inputmode="decimal"><span class="unit">€</span></div></label>
       <button class="boton" id="bibGuardar">Añadir a la biblioteca</button>
       <button class="boton sec" id="bibCancelar" style="display:none">Cancelar edición</button>
       <p class="error-msg" id="bibError"></p>
@@ -398,6 +433,7 @@
 
 <script src="gas.js"></script>
 <script src="biblioteca.js"></script>
+<script src="costes.js"></script>
 <script>
   const MAX_NODRIZAS = 4;
   const campos = ["pDestino", "vDestino", "pObjetivo", "pTrabajo", "tAmb", "tBotella"];
@@ -431,6 +467,11 @@
   // ---- Biblioteca de botellas ----
   let biblioteca = leer("gasblender.biblioteca") || [];
   const guardarBiblioteca = () => escribir("gasblender.biblioteca", biblioteca);
+  // Tramos de inmersiones por carga (se editan en «🤿 Inmersiones por carga»; compartidos con Costes).
+  function tramosInmersion() {
+    const guardadas = (leer("gasblender.reglasInm") || []).filter((r) => Number.isFinite(r.desde) && Number.isFinite(r.inm));
+    return Costes.validarReglas(guardadas).lista || Costes.reglasOriginales();
+  }
   const descBotella = (b) => `${f(b.volumen)} L${b.pTrabajo ? ` · ${f(b.pTrabajo)} bar` : ""}`;
   function opciones(tipo, ref) {
     const lista = Biblioteca.deTipo(biblioteca, tipo);
@@ -603,6 +644,13 @@
   }
 
   // ---- Tabla de cargas sucesivas ----
+  el("tabla").addEventListener("click", (e) => {
+    if (e.target.id !== "irTramos") return;
+    e.preventDefault();
+    const card = el("coReglasCard");
+    card.open = true;
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
   function pintarTabla(datos) {
     const varias = datos.nodrizas.length > 1;
     el("tituloTabla").textContent = varias ? "Cargas sucesivas con estas nodrizas" : "Cargas sucesivas con esta nodriza";
@@ -611,37 +659,50 @@
     if (t.error) { caja.innerHTML = `<p class="sub" style="margin:0">${t.error}</p>`; return; }
     if (!t.filas.length) { caja.innerHTML = `<p class="sub" style="margin:0">No hay presión suficiente para cargar ninguna botella.</p>`; return; }
     const parciales = t.filas.length - t.completas;
-    const color = (p) => GasCalc.colorCarga(Math.round(p * 10) / 10);
-    const cuenta = { verde: 0, amarillo: 0, rojo: 0 };
-    t.filas.forEach((r) => cuenta[color(r.pDestinoFinal)]++);
+    // Tramos de inmersiones por carga (los mismos que en Costes).
+    const reglas = tramosInmersion();
+    const maxInm = reglas[0].inm;
+    const inm = (p) => Costes.inmersiones(p, reglas);
+    const color = (p) => { const n = inm(p); return n >= maxInm ? "verde" : n <= 0 ? "gris" : n === 1 && maxInm > 1 ? "rojo" : "amarillo"; };
+    const porInm = {};
+    t.filas.forEach((r) => { const n = inm(r.pDestinoFinal); porInm[n] = (porInm[n] || 0) + 1; });
+    const totalInm = t.filas.reduce((s, r) => s + inm(r.pDestinoFinal), 0);
+    const desglose = Object.keys(porInm).map(Number).sort((a, b) => b - a)
+      .map((n) => n > 0 ? `${porInm[n]} de ${n}` : `${porInm[n]} que no ${porInm[n] === 1 ? "cuenta" : "cuentan"}`).join(" · ");
     const resumen = !Number.isFinite(datos.pObjetivo)
-      ? `<b>${pl(t.filas.length, "carga", "cargas")}</b>: ` +
-        [[cuenta.verde, "var(--ok)", "verde", "verdes"], [cuenta.amarillo, "#f5d742", "amarilla", "amarillas"],
-         [cuenta.rojo, "var(--bad)", "roja", "rojas"]]
-          .filter(([n]) => n).map(([n, c, uno, varios]) => `<b style="color:${c}">${n} ${n === 1 ? uno : varios}</b>`).join(", ")
+      ? `<b>${pl(t.filas.length, "carga", "cargas")} → ${pl(totalInm, "inmersión", "inmersiones")}</b> (${desglose})`
       : t.completas
       ? `<b style="color:var(--ok)">${pl(t.completas, "botella llena", "botellas llenas")}</b> a ${f(datos.pObjetivo)} bar` +
-        (parciales ? ` y <b style="color:var(--warn)">${pl(parciales, "carga parcial", "cargas parciales")}</b>` : "")
-      : `Ninguna botella llega a ${f(datos.pObjetivo)} bar: <b style="color:var(--warn)">${pl(parciales, "carga parcial", "cargas parciales")}</b>`;
+        (parciales ? ` y <b style="color:var(--warn)">${pl(parciales, "carga parcial", "cargas parciales")}</b>` : "") +
+        ` → <b>${pl(totalInm, "inmersión", "inmersiones")}</b>`
+      : `Ninguna botella llega a ${f(datos.pObjetivo)} bar: <b style="color:var(--warn)">${pl(parciales, "carga parcial", "cargas parciales")}</b>` +
+        ` → <b>${pl(totalInm, "inmersión", "inmersiones")}</b>`;
     const finales = varias
       ? `Las nodrizas acaban en ${t.nodrizasFinal.map((p, i) => `N${i + 1} ${f(p)}`).join(" · ")} bar.`
       : `La nodriza acaba en ${f(t.nodrizasFinal[0])} bar.`;
     const cab = varias ? datos.nodrizas.map((n, i) => `<th>N${i + 1}</th>`).join("") : "<th>Nodriza queda a</th>";
+    const COLOR = { verde: "var(--ok)", amarillo: "#f5d742", rojo: "var(--bad)", gris: "var(--muted)" };
+    const leyenda = reglas.map((r, i) => {
+      const tramo = i === 0 ? `≥ ${f(r.desde)}` : `${f(r.desde)}–${f(reglas[i - 1].desde - 1)}`;
+      return `<span><i style="background:${COLOR[r.inm >= maxInm ? "verde" : r.inm === 1 && maxInm > 1 ? "rojo" : "amarillo"]}"></i>${tramo}: ${r.inm}</span>`;
+    }).join("") + `<span><i style="background:var(--muted)"></i>&lt; ${f(reglas.at(-1).desde)}: no cuenta</span>`;
     caja.innerHTML = `
       <p class="resumen">${resumen}. ${finales}</p>
-      <p class="leyenda"><span><i style="background:var(--ok)"></i>≥ ${GasCalc.UMBRAL_VERDE}</span>
-        <span><i style="background:#f5d742"></i>${GasCalc.UMBRAL_AMARILLO}–${GasCalc.UMBRAL_VERDE}</span>
-        <span><i style="background:var(--bad)"></i>&lt; ${GasCalc.UMBRAL_AMARILLO} bar</span></p>
+      <p class="leyenda">${leyenda}</p>
+      <p class="sub" style="margin:-2px 0 8px;font-size:12.5px">Inmersiones por carga según tus tramos ·
+        <a href="#" id="irTramos" style="color:var(--accent)">cambiar tramos</a></p>
       <table${varias ? ' style="font-size:14px"' : ""}>
-        <tr><th>Botella</th><th>Queda a</th>${cab}</tr>
+        <tr><th>Botella</th><th>Queda a</th><th>Inm.</th>${cab}</tr>
         ${t.filas.map((r) => `<tr><td>${r.n}ª</td>
           <td class="${color(r.pDestinoFinal)}">${f(r.pDestinoFinal)}</td>
+          <td class="${color(r.pDestinoFinal)}">${inm(r.pDestinoFinal) || "—"}</td>
           ${r.nodrizasFinal.map((p) => `<td>${f(p)}</td>`).join("")}</tr>`).join("")}
       </table>
       <p class="sub" style="margin:10px 0 0;font-size:13px">Presiones en bar. Cada botella empieza a ${f(datos.pDestino)} bar.
         ${varias ? "Las nodrizas se usan de menor a mayor presión." : ""} Se muestran cargas que suben al menos 10 bar.</p>`;
   }
 
+  window.refrescarTrasvases = () => calcular();
   function calcular() {
     guardar();
     const datos = {
@@ -702,7 +763,7 @@
   // ---- Pantalla de la biblioteca ----
   let editando = null; // id de la botella que se está editando
   function pintarBiblioteca() {
-    const item = (b) => `<li><div class="nom">${esc(b.nombre)}<small>${descBotella(b)}${Number.isFinite(b.precio) ? ` · carga ${b.precio.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : ""}</small></div>
+    const item = (b) => `<li><div class="nom">${esc(b.nombre)}<small>${descBotella(b)}</small></div>
       <button data-editar="${b.id}" aria-label="Editar ${esc(b.nombre)}">✎</button>
       <button data-borrar="${b.id}" aria-label="Borrar ${esc(b.nombre)}">×</button></li>`;
     for (const [tipo, caja] of [["nodriza", "bibNodrizas"], ["carga", "bibCargas"]]) {
@@ -712,7 +773,7 @@
   }
   function limpiarFormulario() {
     editando = null;
-    el("bibNombre").value = ""; el("bibVol").value = ""; el("bibPT").value = ""; el("bibPrecio").value = "";
+    el("bibNombre").value = ""; el("bibVol").value = ""; el("bibPT").value = "";
     el("bibTitulo").textContent = "Añadir botella";
     el("bibGuardar").textContent = "Añadir a la biblioteca";
     el("bibCancelar").style.display = "none";
@@ -727,7 +788,7 @@
     const r = Biblioteca.guardar(biblioteca, {
       id: editando, nombre: el("bibNombre").value,
       tipo: document.querySelector('input[name="bibTipo"]:checked').value,
-      volumen: aNum(el("bibVol").value), pTrabajo: aNum(el("bibPT").value), precio: aNum(el("bibPrecio").value),
+      volumen: aNum(el("bibVol").value), pTrabajo: aNum(el("bibPT").value),
     });
     if (r.error) { el("bibError").textContent = r.error; return; }
     biblioteca = r.lista;
@@ -749,7 +810,7 @@
     if (idEditar) {
       const b = Biblioteca.buscar(biblioteca, idEditar);
       editando = b.id;
-      el("bibNombre").value = b.nombre; el("bibVol").value = b.volumen; el("bibPT").value = b.pTrabajo ?? ""; el("bibPrecio").value = b.precio ?? "";
+      el("bibNombre").value = b.nombre; el("bibVol").value = b.volumen; el("bibPT").value = b.pTrabajo ?? "";
       document.querySelector(`input[name="bibTipo"][value="${b.tipo}"]`).checked = true;
       el("bibTitulo").textContent = "Editar botella";
       el("bibGuardar").textContent = "Guardar cambios";
@@ -822,8 +883,32 @@
 </script>
 <script src="mezclas.js"></script>
 <script src="mezclas-ui.js"></script>
-<script src="costes.js"></script>
 <script src="costes-ui.js"></script>
+<script>
+  // ---- Apartados plegables: se pliegan/despliegan tocando el título, y se recuerda cómo los dejaste ----
+  (function () {
+    let estado = leer("gasblender.plegados") || {};
+    const guardarEstado = () => escribir("gasblender.plegados", estado);
+    document.querySelectorAll("section.card > h2:first-child").forEach((h, i) => {
+      const card = h.parentElement;
+      const clave = "s:" + (h.id || h.textContent.trim());
+      h.classList.add("plegable");
+      h.setAttribute("role", "button");
+      h.tabIndex = 0;
+      const aplicar = () => { card.classList.toggle("plegada", !!estado[clave]); h.setAttribute("aria-expanded", String(!estado[clave])); };
+      aplicar();
+      const cambiar = () => { estado[clave] = !estado[clave]; if (!estado[clave]) delete estado[clave]; guardarEstado(); aplicar(); };
+      h.addEventListener("click", cambiar);
+      h.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); cambiar(); } });
+    });
+    // Los desplegables que ya existían (Mis botellas, Historial…) también recuerdan si estaban abiertos.
+    document.querySelectorAll("details.card[id]").forEach((d) => {
+      const clave = "d:" + d.id;
+      if (clave in estado) d.open = estado[clave];
+      d.addEventListener("toggle", () => { estado[clave] = d.open; guardarEstado(); });
+    });
+  })();
+</script>
 <script src="copia.js"></script>
 <script>
   // ---- Copia de seguridad ----

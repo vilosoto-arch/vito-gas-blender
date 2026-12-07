@@ -1,152 +1,343 @@
 // Pantalla de costes. Usa utilidades de la página principal (el, f, esc, aNum, leer, escribir,
-// biblioteca, Biblioteca, opciones, modelo) y la lógica de costes.js.
+// biblioteca, Biblioteca, modelo) y la lógica de costes.js.
 (() => {
+  const MAX_NODRIZAS = 4;
   const co = {
-    refBotella: "", vBotella: "12", pCarga: "200", o2: "", he: "",
-    modo: "bar", bar: "", sac: "", prof: "", min: "", reserva: "50",
-    precioAire: "", precioO2: "", precioHe: "",
-    refNodriza: "", vNodriza: "50", pNodriza: "200", cantidad: "1", precioNodriza: "",
-    ...(leer("gasblender.costes") || {}),
+    centroCalc: "", botCalc: "", vCalc: "3", modoCalc: "carga", llegaCalc: "", cargaCalc: "200",
+    centroCmp: "", modoCmp: "carga", modoNodCmp: "", botCmp: "", vCmp: "3", cargaCmp: "200", llegaCmp: "30",
+    nodrizas: [{ ref: "", v: "50", p: "200" }],
+    ...(leer("gasblender.costesCcr") || {}),
   };
-  const guardar = () => escribir("gasblender.costes", co);
+  let reglas = leer("gasblender.reglasInm") || Costes.reglasOriginales();
+  // Valores de una versión de prueba anterior (180/130/80): se cambian por los buenos.
+  if (JSON.stringify(reglas) === JSON.stringify([{ desde: 180, inm: 3 }, { desde: 130, inm: 2 }, { desde: 80, inm: 1 }])) {
+    reglas = Costes.reglasOriginales(); escribir("gasblender.reglasInm", reglas);
+  }
+  let centros = leer("gasblender.centros") || [];
+  // Si alguna botella de la biblioteca tenía precio (versión anterior), se crea «Mi centro» con esos precios.
+  if (!leer("gasblender.centros")) {
+    const precios = {};
+    biblioteca.forEach((b) => { if (Number.isFinite(b.precio)) precios[b.id] = b.precio; });
+    if (Object.keys(precios).length) centros = Costes.guardarCentro([], { nombre: "Mi centro", precios }).lista;
+  }
+  const guardarCo = () => escribir("gasblender.costesCcr", co);
+  const guardarReglas = () => { escribir("gasblender.reglasInm", reglas); if (window.refrescarTrasvases) window.refrescarTrasvases(); };
+  // Solo cuentan las filas completas (presión e inmersiones); las que están a medias se ignoran.
+  const completas = () => reglas.filter((r) => Number.isFinite(r.desde) && Number.isFinite(r.inm));
+  function mensajesReglas() {
+    const v = Costes.validarReglas(completas());
+    const medias = reglas.filter((r) => !(Number.isFinite(r.desde) && Number.isFinite(r.inm)));
+    el("coReglasError").textContent = v.error || "";
+    el("coReglasMedias").textContent = medias.length
+      ? `⚠ ${medias.length === 1 ? "Hay una fila incompleta" : `Hay ${medias.length} filas incompletas`}: no se tiene${medias.length === 1 ? "" : "n"} en cuenta hasta que la rellenes.`
+      : "";
+    return v;
+  }
+  const guardarCentros = () => escribir("gasblender.centros", centros);
+  let editandoCentro = null;
+
   const raiz = el("modCostes");
   const eur = (x) => `${x.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
-  const num0 = (t) => (String(t ?? "").trim() === "" ? NaN : aNum(t));
+  const num = (t) => (String(t ?? "").trim() === "" ? NaN : aNum(t));
   const pl = (n, uno, varios) => `${n.toLocaleString("es-ES")} ${n === 1 ? uno : varios}`;
+  const fila = (a, b, clase = "") => `<div class="fila${clase ? " " + clase : ""}"><span>${a}</span><span>${b}</span></div>`;
+  const aviso = (t) => `<p class="sub" style="margin:4px 0;color:var(--warn)">${t}</p>`;
+  const NOMBRE_MODO = { carga: "precio por carga", o2: "O₂ por litros", he: "helio por litros" };
 
+  // ---------- Selectores ----------
+  function opcionesCentro(sel) {
+    if (!centros.length) return `<option value="">— Añade un centro en «Mis centros» —</option>`;
+    return centros.map((c) => `<option value="${c.id}"${c.id === sel ? " selected" : ""}>🏪 ${esc(c.nombre)}</option>`).join("");
+  }
+  function opcionesBotella(sel, tipos) {
+    const grupos = tipos.map((t) => {
+      const l = Biblioteca.deTipo(biblioteca, t);
+      if (!l.length) return "";
+      const et = t === "carga" ? "Botellas de carga" : "Nodrizas";
+      return `<optgroup label="${et}">${l.map((b) => `<option value="${b.id}"${b.id === sel ? " selected" : ""}>${esc(b.nombre)} — ${f(b.volumen)} L</option>`).join("")}</optgroup>`;
+    }).join("");
+    return `<option value="">✎ Manual (escribir volumen)</option>${grupos}`;
+  }
+  const centroDe = (id) => centros.find((c) => c.id === id) || centros[0] || null;
+  const botellaDe = (ref, v) => {
+    const b = Biblioteca.buscar(biblioteca, ref);
+    return b ? { id: b.id, nombre: b.nombre, v: b.volumen } : { id: "", nombre: "", v: aNum(v) };
+  };
+
+  // ---------- Tabla de inmersiones ----------
+  // Las filas se muestran de mayor a menor presión, cada una con su tramo: «de 150 a 179 bar → 2».
+  const ordenarReglas = () => reglas.sort((a, b) => (Number.isFinite(b.desde) ? b.desde : -1) - (Number.isFinite(a.desde) ? a.desde : -1));
+  function pintarReglas() {
+    ordenarReglas();
+    el("coReglas").innerHTML = reglas.map((r, i) => {
+      const arriba = i > 0 && Number.isFinite(reglas[i - 1].desde) && Number.isFinite(r.desde) && reglas[i - 1].desde - 1 > r.desde
+        ? reglas[i - 1].desde - 1 : null;
+      const campo = `<div class="field fdesde"><input data-regla="${i}" data-k="desde" inputmode="decimal" value="${Number.isFinite(r.desde) ? r.desde : ""}"></div>`;
+      const tramo = i === 0 ? `${campo}<span class="omas">bar o más</span>`
+        : `<span class="omas">de</span>${campo}<span class="omas">a ${arriba !== null ? f(arriba) : "…"} bar</span>`;
+      return `<div class="regla">${tramo}<span class="flecha">→</span>
+        <div class="field finm"><input data-regla="${i}" data-k="inm" inputmode="numeric" value="${Number.isFinite(r.inm) ? r.inm : ""}"></div>
+        <button class="quitar" data-quitar-regla="${i}" aria-label="Quitar fila"${reglas.length < 2 ? " disabled" : ""}>×</button></div>`;
+    }).join("");
+    const v = mensajesReglas();
+    const ultima = completas().sort((a, b) => b.desde - a.desde).at(-1);
+    el("coReglasNada").textContent = ultima ? `Menos de ${f(ultima.desde)} bar → la carga no cuenta.` : "";
+    el("coReglasCard").querySelector("summary").textContent = "🤿 Inmersiones por carga" +
+      (v.error ? "" : ` (${v.lista.map((r) => `≥${f(r.desde)}→${r.inm}`).join(" · ")})`);
+  }
+
+  // ---------- Centros ----------
+  function pintarCentros() {
+    el("coCentros").innerHTML = centros.length ? centros.map((c) => {
+      const n = Object.keys(c.precios).filter((id) => Biblioteca.buscar(biblioteca, id)).length;
+      const gases = [c.o2 !== null ? `O₂ ${f(c.o2)} c€/L` : "", c.he !== null ? `He ${f(c.he)} c€/L` : ""].filter(Boolean).join(" · ");
+      return `<li><div class="nom">${esc(c.nombre)}<small>${pl(n, "botella con precio", "botellas con precio")}${gases ? " · " + gases : ""}</small></div>
+        <button data-editar-centro="${c.id}" aria-label="Editar ${esc(c.nombre)}">✎</button>
+        <button data-borrar-centro="${c.id}" aria-label="Borrar ${esc(c.nombre)}">×</button></li>`;
+    }).join("") : `<li style="color:var(--muted)">Todavía no hay ninguno.</li>`;
+    if (!editandoCentro) pintarFormCentro();
+  }
+  function pintarFormCentro(c = null) {
+    const precios = c ? c.precios : {};
+    const todas = [...Biblioteca.deTipo(biblioteca, "carga"), ...Biblioteca.deTipo(biblioteca, "nodriza")];
+    el("coCentroPrecios").innerHTML = todas.length ? todas.map((b) => `<div class="precio-bot"><span>${esc(b.nombre)} <small style="color:var(--muted)">${f(b.volumen)} L</small></span>
+      <div class="field"><input data-precio-bot="${b.id}" inputmode="decimal" value="${Number.isFinite(precios[b.id]) ? String(precios[b.id]).replace(".", ",") : ""}"><span class="unit">€</span></div></div>`).join("")
+      : `<p class="sub" style="margin:0 0 8px;font-size:13px">Primero añade tus botellas en «📚 Mis botellas».</p>`;
+  }
+  function limpiarFormCentro() {
+    editandoCentro = null;
+    el("coCentroNombre").value = ""; el("coCentroO2").value = ""; el("coCentroHe").value = "";
+    el("coCentroTitulo").textContent = "Añadir centro";
+    el("coCentroGuardar").textContent = "Añadir centro";
+    el("coCentroCancelar").style.display = "none";
+    el("coCentroError").textContent = "";
+    pintarFormCentro();
+  }
+  el("coCentroGuardar").addEventListener("click", () => {
+    const precios = {};
+    el("coCentroPrecios").querySelectorAll("[data-precio-bot]").forEach((i) => { precios[i.dataset.precioBot] = num(i.value); });
+    const r = Costes.guardarCentro(centros, { id: editandoCentro, nombre: el("coCentroNombre").value,
+                                             o2: num(el("coCentroO2").value), he: num(el("coCentroHe").value), precios });
+    if (r.error) { el("coCentroError").textContent = r.error; return; }
+    centros = r.lista; guardarCentros();
+    if (!centros.some((c) => c.id === co.centroCalc)) co.centroCalc = r.centro.id;
+    if (!centros.some((c) => c.id === co.centroCmp)) co.centroCmp = r.centro.id;
+    guardarCo();
+    limpiarFormCentro(); pintarTodo();
+  });
+  el("coCentroCancelar").addEventListener("click", limpiarFormCentro);
+  el("coCentros").addEventListener("click", (e) => {
+    const ed = e.target.dataset.editarCentro, bo = e.target.dataset.borrarCentro;
+    if (ed) {
+      const c = centros.find((x) => x.id === ed);
+      editandoCentro = c.id;
+      el("coCentroNombre").value = c.nombre;
+      el("coCentroO2").value = c.o2 ?? ""; el("coCentroHe").value = c.he ?? "";
+      el("coCentroTitulo").textContent = "Editar centro";
+      el("coCentroGuardar").textContent = "Guardar cambios";
+      el("coCentroCancelar").style.display = "";
+      el("coCentroError").textContent = "";
+      pintarFormCentro(c);
+      el("coCentroNombre").scrollIntoView({ block: "center" });
+    }
+    if (bo) {
+      const c = centros.find((x) => x.id === bo);
+      if (!confirm(`¿Borrar el centro «${c.nombre}»?`)) return;
+      centros = Costes.borrarCentro(centros, bo); guardarCentros();
+      if (editandoCentro === bo) limpiarFormCentro();
+      pintarTodo();
+    }
+  });
+
+  // ---------- Nodrizas de casa ----------
+  function pintarNodrizas() {
+    el("coNodrizas").innerHTML = co.nodrizas.map((n, i) => {
+      const b = Biblioteca.buscar(biblioteca, n.ref);
+      return `<div style="margin-bottom:8px">
+        <select class="selbib" data-nod-sel="${i}" aria-label="Nodriza ${i + 1}">${opcionesBotella(n.ref, ["nodriza", "carga"])}</select>
+        <div class="nod">
+          ${b ? "" : `<label>Volumen<div class="field"><input data-nod="${i}" data-k="v" inputmode="decimal" value="${esc(n.v)}"><span class="unit">L</span></div></label>`}
+          <label>Cargada a<div class="field"><input data-nod="${i}" data-k="p" inputmode="decimal" value="${esc(n.p)}"><span class="unit">bar</span></div></label>
+          <button class="quitar" data-quitar-nod="${i}" aria-label="Quitar nodriza ${i + 1}"${co.nodrizas.length < 2 ? " disabled" : ""}>×</button>
+        </div></div>`;
+    }).join("");
+    el("coAnadirNodriza").style.display = co.nodrizas.length >= MAX_NODRIZAS ? "none" : "";
+  }
+
+  // ---------- Pintar todo ----------
   function pintarCampos() {
     raiz.querySelectorAll("[data-co]").forEach((i) => (i.value = co[i.dataset.co] ?? ""));
-    raiz.querySelectorAll('input[name="coModo"]').forEach((r) => (r.checked = r.value === co.modo));
-    el("coModoBar").hidden = co.modo !== "bar";
-    el("coModoPerfil").hidden = co.modo !== "perfil";
+    raiz.querySelectorAll('input[name="coCalcModo"]').forEach((r) => (r.checked = r.value === co.modoCalc));
+    raiz.querySelectorAll('input[name="coCmpModo"]').forEach((r) => (r.checked = r.value === co.modoCmp));
+    raiz.querySelectorAll('input[name="coCmpModoNod"]').forEach((r) => (r.checked = r.value === (co.modoNodCmp || co.modoCmp)));
+    el("coCalcCentro").innerHTML = opcionesCentro(co.centroCalc);
+    el("coCmpCentro").innerHTML = opcionesCentro(co.centroCmp);
+    el("coCalcBotella").innerHTML = opcionesBotella(co.botCalc, ["carga", "nodriza"]);
+    el("coCmpBotella").innerHTML = opcionesBotella(co.botCmp, ["carga"]);
+    el("coCalcVolLbl").style.display = Biblioteca.buscar(biblioteca, co.botCalc) ? "none" : "";
+    el("coCmpVolLbl").style.display = Biblioteca.buscar(biblioteca, co.botCmp) ? "none" : "";
   }
-  function pintarSelects() {
-    for (const [id, tipo, ref] of [["coSelBotella", "carga", "refBotella"], ["coSelNodriza", "nodriza", "refNodriza"]]) {
-      if (co[ref] && !Biblioteca.buscar(biblioteca, co[ref])) co[ref] = "";
-      const html = opciones(tipo, co[ref]);
-      el(id).innerHTML = html;
-      el(id).hidden = !html;
-    }
-  }
-
-  // Al elegir una botella de la biblioteca se rellenan sus datos (y su precio, si lo tiene).
-  function aplicarBotella(b, cual) {
-    if (!b) return;
-    if (cual === "botella") {
-      co.vBotella = String(b.volumen);
-      if (b.pTrabajo) co.pCarga = String(b.pTrabajo);
-      if (Number.isFinite(b.precio)) co.precioAire = String(b.precio).replace(".", ",");
-    } else {
-      co.vNodriza = String(b.volumen);
-      if (b.pTrabajo) co.pNodriza = String(b.pTrabajo);
-      if (Number.isFinite(b.precio)) co.precioNodriza = String(b.precio).replace(".", ",");
-    }
+  function pintarTodo() {
+    if (co.botCalc && !Biblioteca.buscar(biblioteca, co.botCalc)) co.botCalc = "";
+    if (co.botCmp && !Biblioteca.buscar(biblioteca, co.botCmp)) co.botCmp = "";
+    co.nodrizas.forEach((n) => { if (n.ref && !Biblioteca.buscar(biblioteca, n.ref)) n.ref = ""; });
+    pintarReglas(); pintarCentros(); pintarCampos(); pintarNodrizas(); calcular();
   }
 
+  // ---------- Eventos ----------
   raiz.addEventListener("input", (e) => {
-    const k = e.target.dataset.co;
-    if (!k) return;
-    co[k] = e.target.value;
-    // Si se cambia a mano el volumen, ya no es la botella de la biblioteca.
-    if (k === "vBotella" && co.refBotella) { co.refBotella = ""; el("coSelBotella").value = ""; }
-    if (k === "vNodriza" && co.refNodriza) { co.refNodriza = ""; el("coSelNodriza").value = ""; }
-    guardar(); calcular();
+    const t = e.target;
+    if (t.dataset.co) co[t.dataset.co] = t.value;
+    else if (t.dataset.nod !== undefined) co.nodrizas[t.dataset.nod][t.dataset.k] = t.value;
+    else return;
+    guardarCo(); calcular();
   });
   raiz.addEventListener("change", (e) => {
     const t = e.target;
-    if (t.name === "coModo") { co.modo = t.value; pintarCampos(); }
-    else if (t.id === "coSelBotella") { co.refBotella = t.value; aplicarBotella(Biblioteca.buscar(biblioteca, t.value), "botella"); pintarCampos(); }
-    else if (t.id === "coSelNodriza") { co.refNodriza = t.value; aplicarBotella(Biblioteca.buscar(biblioteca, t.value), "nodriza"); pintarCampos(); }
-    else return;
-    guardar(); calcular();
+    if (t.name === "coCalcModo") co.modoCalc = t.value;
+    else if (t.name === "coCmpModo") { if (!co.modoNodCmp) co.modoNodCmp = co.modoCmp; co.modoCmp = t.value; }
+    else if (t.name === "coCmpModoNod") co.modoNodCmp = t.value;
+    else if (t.id === "coCalcCentro") co.centroCalc = t.value;
+    else if (t.id === "coCmpCentro") co.centroCmp = t.value;
+    else if (t.id === "coCalcBotella") {
+      co.botCalc = t.value;
+      const b = Biblioteca.buscar(biblioteca, t.value);
+      if (b?.pTrabajo) co.cargaCalc = String(b.pTrabajo);
+    } else if (t.id === "coCmpBotella") {
+      co.botCmp = t.value;
+      const b = Biblioteca.buscar(biblioteca, t.value);
+      if (b?.pTrabajo) co.cargaCmp = String(b.pTrabajo);
+    } else if (t.dataset.nodSel !== undefined) {
+      const n = co.nodrizas[t.dataset.nodSel], b = Biblioteca.buscar(biblioteca, t.value);
+      n.ref = t.value;
+      if (b) { n.v = String(b.volumen); if (b.pTrabajo) n.p = String(b.pTrabajo); }
+      pintarNodrizas();
+    } else return;
+    guardarCo(); pintarCampos(); calcular();
+  });
+  raiz.addEventListener("click", (e) => {
+    const t = e.target;
+    if (t.dataset.quitarNod !== undefined) { co.nodrizas.splice(+t.dataset.quitarNod, 1); guardarCo(); pintarNodrizas(); calcular(); }
+  });
+  // La tabla de tramos está fuera de la pestaña Costes (se comparte con Trasvases).
+  const cardReglas = el("coReglasCard");
+  cardReglas.addEventListener("input", (e) => {
+    const t = e.target;
+    if (t.dataset.regla === undefined) return;
+    reglas[t.dataset.regla][t.dataset.k] = num(t.value);
+    guardarReglas(); mensajesReglas(); calcular();
+  });
+  cardReglas.addEventListener("change", (e) => { if (e.target.dataset.regla !== undefined) pintarReglas(); });  // al salir del campo
+  cardReglas.addEventListener("click", (e) => {
+    const t = e.target;
+    if (t.dataset.quitarRegla === undefined) return;
+    reglas.splice(+t.dataset.quitarRegla, 1); guardarReglas(); pintarReglas(); calcular();
+  });
+  el("coAnadirRegla").addEventListener("click", () => {
+    const ult = [...reglas].filter((r) => Number.isFinite(r.desde)).sort((a, b) => a.desde - b.desde)[0];
+    reglas.push({ desde: ult ? Math.max(10, ult.desde - 30) : 100, inm: NaN });
+    guardarReglas(); pintarReglas(); calcular();
+  });
+  el("coAnadirNodriza").addEventListener("click", () => {
+    co.nodrizas.push({ ref: "", v: "50", p: "200" }); guardarCo(); pintarNodrizas(); calcular();
   });
 
+  // ---------- Cálculos ----------
   function calcular() {
+    calcularCarga();
+    compararCasa();
+  }
+
+  function calcularCarga() {
+    const caja = el("coCalcRes");
+    const botella = botellaDe(co.botCalc, co.vCalc);
+    const centro = centroDe(co.centroCalc);
+    const pDesde = Number.isFinite(num(co.llegaCalc)) ? num(co.llegaCalc) : 0;
+    const r = Costes.costeCarga({ centro, botella, modo: co.modoCalc, pDesde, pHasta: num(co.cargaCalc) });
+    if (r.error) { caja.innerHTML = aviso(r.error); return; }
+    const partes = [];
+    if (r.litros !== null && Number.isFinite(r.litros)) {
+      partes.push(fila("Litros de gas", `${f(Math.round(r.litros))} L`));
+      if (r.modo !== "carga") partes.push(fila("Precio", `${f(r.centimosLitro)} c€/L`));
+    }
+    partes.push(fila("Coste de la carga", `<span class="grande">${eur(r.coste)}</span>`));
+    const pFinal = num(co.cargaCalc);
+    if (Number.isFinite(pFinal) && Costes.validarReglas(completas()).lista) {
+      const n = Costes.inmersiones(pFinal, completas());
+      if (n > 0) partes.push(fila(`Inmersiones (a ${f(pFinal)} bar)`, `${n} → ${eur(r.coste / n)} cada una`));
+    }
+    caja.innerHTML = `<div style="margin-top:10px">${partes.join("")}</div>`;
+  }
+
+  function compararCasa() {
     const res = el("coResultado");
-    res.className = "card result costes info";
-    const vBotella = aNum(co.vBotella);
-    const o2 = Number.isFinite(num0(co.o2)) ? num0(co.o2) / 100 : 0.209;
-    const he = Number.isFinite(num0(co.he)) ? num0(co.he) / 100 : 0;
-    const consumo = co.modo === "perfil"
-      ? { modo: "perfil", sac: aNum(co.sac), prof: aNum(co.prof), min: aNum(co.min) }
-      : { modo: "bar", bar: aNum(co.bar) };
-
-    // Línea de ayuda bajo "Gas por inmersión".
-    const g = vBotella > 0 ? Costes.gastoInmersion(consumo, vBotella) : { error: true };
-    el("coGasto").textContent = g.error ? "" : co.modo === "perfil"
-      ? `≈ ${f(Math.round(g.litros))} litros por inmersión → unos ${f(Math.round(g.bar))} bar de tu botella de ${f(vBotella)} L.`
-      : `≈ ${f(Math.round(g.litros))} litros de gas por inmersión.`;
-
-    const r = Costes.analizar({
-      vBotella, pCarga: aNum(co.pCarga), reserva: aNum(co.reserva), consumo, o2, he, modelo,
-      precios: { cargaAire: num0(co.precioAire), o2: num0(co.precioO2), he: num0(co.precioHe), cargaNodriza: num0(co.precioNodriza) },
-      nodriza: { v: aNum(co.vNodriza), p: aNum(co.pNodriza), cantidad: aNum(co.cantidad) },
+    const centro = centroDe(co.centroCmp);
+    const botella = { ...botellaDe(co.botCmp, co.vCmp), pCarga: num(co.cargaCmp) };
+    const nodrizas = co.nodrizas.map((n) => {
+      const b = Biblioteca.buscar(biblioteca, n.ref);
+      return b ? { id: b.id, nombre: b.nombre, v: b.volumen, p: aNum(n.p) } : { id: "", nombre: "", v: aNum(n.v), p: aNum(n.p) };
     });
+    const modoNod = co.modoNodCmp || co.modoCmp;
+    const r = Costes.comparar({ centro, botella, modo: co.modoCmp, modoNodrizas: modoNod, pLlega: num(co.llegaCmp), reglas: completas(), modelo, nodrizas });
     if (r.error) { res.innerHTML = `<div class="verdict" style="color:var(--muted)">${r.error}</div>`; return; }
 
-    const fila = (a, b, estilo = "") => `<div class="fila"${estilo ? ` style="${estilo}"` : ""}><span>${a}</span><span>${b}</span></div>`;
-    const partes = [];
-    const gasNombre = r.aire ? "aire" : he > 0 ? `trimix ${f(o2 * 100)}/${f(he * 100)}` : `nitrox ${f(o2 * 100)}`;
-    partes.push(`<div class="verdict">${pl(r.inmersionesCarga, "inmersión", "inmersiones")} por carga</div>
-      <p class="resumen">Botella de ${f(vBotella)} L con ${gasNombre} a ${f(aNum(co.pCarga))} bar, gastando ${f(Math.round(r.gasto.bar))} bar
-      por inmersión y saliendo con ${f(aNum(co.reserva))} bar.</p>`);
-
-    if (!r.aire) {
-      const l = r.litros;
-      partes.push(`<h3>Para volver a cargarla</h3>` +
-        `<p class="sub" style="margin:0 0 4px;font-size:13px">Llega con ${f(Math.round(r.pSobra))} bar de la misma mezcla.</p>` +
-        (l.he > 0 ? fila("Helio", `${f(Math.round(l.he))} L`) : "") +
-        (l.o2 > 0 ? fila("Oxígeno", `${f(Math.round(l.o2))} L`) : "") +
-        (l.aire > 0 ? fila("Aire de relleno", `${f(Math.round(l.aire))} L`) : ""));
-    }
+    const p = [];
+    const nomBot = botella.nombre ? esc(botella.nombre) : `Botella de ${f(botella.v)} L`;
+    p.push(`<p class="resumen">${nomBot}, llega con ${f(num(co.llegaCmp))} bar · ${centro ? esc(centro.nombre) : "sin centro"} · tu botella: ${NOMBRE_MODO[co.modoCmp]} · nodrizas: ${NOMBRE_MODO[modoNod]}.</p>`);
 
     // Centro
-    partes.push(`<h3>🏪 En el centro</h3>`);
-    if (r.centro) {
-      partes.push(fila("Cada carga", eur(r.centro.coste)));
-      partes.push(fila("Por inmersión", `<span class="grande">${eur(r.centro.porInmersion)}</span>`));
-    } else partes.push(`<p class="sub" style="margin:0">Pon el precio de la carga de aire de tu botella.</p>`);
+    p.push(`<h3>🏪 En el centro (a ${f(botella.pCarga)} bar)</h3>`);
+    p.push(fila("Inmersiones por carga", r.centro.inmersiones ? String(r.centro.inmersiones) : "ninguna"));
+    if (r.centro.error) p.push(aviso(r.centro.error));
+    else {
+      p.push(fila("Cada carga", eur(r.centro.coste)));
+      if (r.centro.porInmersion !== undefined) p.push(fila("Por inmersión", `<span class="grande">${eur(r.centro.porInmersion)}</span>`));
+    }
 
     // Casa
-    partes.push(`<h3>🏠 Trasvasando en casa</h3>`);
+    p.push(`<h3>🏠 Trasvasando en casa</h3>`);
     const c = r.casa;
-    if (!c) partes.push(`<p class="sub" style="margin:0">Rellena los datos de tus nodrizas.</p>`);
-    else if (c.sinCargas) partes.push(`<p class="sub" style="margin:0">Las nodrizas no tienen presión suficiente para cargar tu botella ni para una inmersión.</p>`);
+    if (!c) p.push(`<p class="sub" style="margin:0">Añade tus nodrizas (volumen y presión).</p>`);
+    else if (!c.cargas.length) p.push(aviso("Las nodrizas no llegan a cargar la botella lo suficiente para una inmersión."));
     else {
-      const nNod = Math.floor(aNum(co.cantidad));
-      if (r.aire) partes.push(fila(`Con ${nNod === 1 ? "1 nodriza" : `${nNod} nodrizas`}`, `${pl(c.cargas.length, "carga", "cargas")} · ${pl(c.inmersiones, "inmersión", "inmersiones")}`));
-      if (c.costeNodrizas !== null) {
-        partes.push(fila(`Cargar ${nNod === 1 ? "la nodriza" : "las nodrizas"}`, eur(c.costeNodrizas)));
-        partes.push(fila("Te sale el aire a", `${eur(c.eurosMilLitros)}/m³`));
-        if (!r.aire) partes.push(fila("Cada carga de la mezcla", eur(c.costeCarga)));
-        partes.push(fila("Por inmersión", `<span class="grande">${eur(c.porInmersion)}</span>`));
-      } else partes.push(`<p class="sub" style="margin:0">Pon el precio de carga de cada nodriza.</p>`);
-      if (r.aire) {
-        const filas = c.cargas.map((k) => `<tr><td>${k.n}</td><td>${f(Math.round(k.pAntes))}</td>
-          <td class="${GasCalc.colorCarga(k.pFinal)}">${f(Math.round(k.pFinal))}</td><td>${k.inmersiones}</td></tr>`).join("");
-        partes.push(`<details class="porProf"><summary>Ver carga a carga</summary>
-          <table><tr><th>Carga</th><th>Llega con</th><th>Queda a</th><th>Inmers.</th></tr>${filas}</table>
-          <small>Presiones en bar. Cada vez que la botella no da para otra inmersión, se vuelve a cargar.</small></details>`);
+      p.push(fila("Cargas que sacas", String(c.cargas.length)));
+      p.push(fila("Inmersiones en total", String(c.inmersiones)));
+      const porInm = {};
+      c.cargas.forEach((k) => { porInm[k.inmersiones] = (porInm[k.inmersiones] || 0) + 1; });
+      p.push(`<p class="sub" style="margin:0 0 6px;font-size:13px">${Object.keys(porInm).sort((a, b) => b - a)
+        .map((n) => `${pl(porInm[n], "carga", "cargas")} de ${pl(+n, "inmersión", "inmersiones")}`).join(" · ")}</p>`);
+      if (c.error) p.push(aviso(c.error));
+      else {
+        c.nodrizas.forEach((n, i) => p.push(fila(`Rellenar ${n.nombre ? esc(n.nombre) : `nodriza ${i + 1}`} <small style="color:var(--muted)">(queda a ${f(Math.round(n.pFinal))} bar)</small>`,
+          eur(n.coste) + (modoNod !== "carga" ? `<small style="display:block;font-weight:400;color:var(--muted)">${f(Math.round(n.litros))} L</small>` : ""))));
+        if (c.nodrizas.length > 1) p.push(fila("Total", eur(c.coste)));
+        if (c.porInmersion !== undefined) p.push(fila("Por inmersión", `<span class="grande">${eur(c.porInmersion)}</span>`));
       }
+      const max = r.reglas[0].inm;   // lo máximo que da tu tabla
+      const color = (n) => (n >= max ? "verde" : n > 1 ? "amarillo" : "rojo");
+      p.push(`<details class="porProf"><summary>Ver carga a carga</summary>
+        <table><tr><th>Carga</th><th>Presión</th><th>Inmersiones</th></tr>${c.cargas.map((k) =>
+          `<tr><td>${k.n}</td><td class="${color(k.inmersiones)}">${f(Math.round(k.pFinal))} bar</td><td>${k.inmersiones}</td></tr>`).join("")}</table>
+        <small>Presión que alcanza tu botella en cada trasvase (en frío).</small></details>`);
     }
 
     // Comparación
-    if (r.ahorro) {
-      const a = r.ahorro;
-      if (a.porInmersion > 0.005) {
-        partes.push(`<div class="verdict" style="margin-top:14px;color:var(--ok)">En casa ahorras ${eur(a.porInmersion)} por inmersión (${f(Math.round(a.porciento))} %)</div>`);
-        if (r.centro) partes.push(`<p class="sub" style="margin:0;font-size:13px">Con ${pl(c.inmersiones, "inmersión", "inmersiones")} de las nodrizas: ${eur(a.porInmersion * c.inmersiones)} de ahorro en total.</p>`);
-      } else if (a.porInmersion < -0.005) {
-        partes.push(`<div class="verdict" style="margin-top:14px;color:var(--warn)">En casa te sale ${eur(-a.porInmersion)} más cara cada inmersión</div>`);
-      } else partes.push(`<div class="verdict" style="margin-top:14px">Te sale prácticamente igual</div>`);
+    const cmp = r.comparacion;
+    if (cmp) {
+      p.push(`<div class="verdict" style="margin-top:14px">Equivale a ${f(cmp.cargasEquivalentes)} cargas del centro</div>`);
+      if (cmp.ahorro !== undefined) {
+        p.push(fila(`${f(cmp.cargasEquivalentes)} cargas en el centro costarían`, eur(cmp.costeCentro)));
+        p.push(fila("Rellenar tus nodrizas cuesta", eur(c.coste)));
+        p.push(cmp.ahorro >= 0
+          ? `<div class="verdict" style="color:var(--ok)">Ahorras ${eur(cmp.ahorro)}</div>`
+          : `<div class="verdict" style="color:var(--warn)">Te cuesta ${eur(-cmp.ahorro)} más</div>`);
+      }
     }
-
-    if (r.avisos.length) partes.push(`<ul class="avisos">${r.avisos.map((x) => `<li>${x}</li>`).join("")}</ul>`);
-    partes.push(`<p class="sub" style="margin:12px 0 0;font-size:12.5px">Cálculo orientativo (${modelo === "real" ? "gas real" : "gas ideal"}, sin contar
-      lo que se calienta la botella al cargar). El O₂ y el He cuestan lo mismo en casa que en el centro.</p>`);
-    res.innerHTML = partes.join("");
+    p.push(`<p class="sub" style="margin:12px 0 0;font-size:12.5px">Cálculo orientativo (${modelo === "real" ? "gas real" : "gas ideal"}, presiones en frío).
+      Los litros que cobra el centro se calculan como volumen × presión.</p>`);
+    res.innerHTML = p.join("");
   }
 
-  window.refrescarCostes = () => { pintarSelects(); pintarCampos(); calcular(); };
-  window.refrescarCostes();
+  window.refrescarCostes = pintarTodo;
+  pintarTodo();
 })();
