@@ -76,13 +76,34 @@
   details.card summary { cursor: pointer; font-size: 13px; letter-spacing: .08em; text-transform: uppercase;
     color: var(--accent); font-weight: 700; list-style: none; }
   details.card summary::-webkit-details-marker { display: none; }
-  .config > details.card { margin: 12px 0 0; padding: 12px 14px; border-color: var(--line); }
-  .config > details.card summary { font-size: 12.5px; }
-  details.card > summary::after { content: " ▸"; } details.card[open] > summary::after { content: " ▾"; }
   .card > h2.plegable { cursor: pointer; user-select: none; -webkit-user-select: none; }
-  .card > h2.plegable::after { content: " ▾"; }
-  .card.plegada > h2.plegable { margin-bottom: 0; } .card.plegada > h2.plegable::after { content: " ▸"; }
   .card.plegada > :not(h2) { display: none !important; }
+
+  /* ---- Apartados plegables: cabecera en franja, y al abrirse se marcan con borde de color ---- */
+  .card { --py: 14px; --px: 16px; --marca: var(--accent); padding: var(--py) var(--px); margin-bottom: 16px; }
+  .card > h2.plegable, details.card > summary {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin: calc(-1 * var(--py)) calc(-1 * var(--px)) calc(-1 * var(--py));
+    padding: 15px var(--px); border-radius: 15px; background: rgba(47, 184, 214, .06);
+  }
+  .card > h2.plegable::after, details.card > summary::after {
+    content: "▾"; flex: none; font-size: 20px; line-height: 1; color: var(--accent); transition: transform .2s;
+  }
+  .card.plegada > h2.plegable::after, details.card:not([open]) > summary::after { transform: rotate(-90deg); }
+  /* Abierto: la cabecera se separa del contenido y todo el apartado queda enmarcado */
+  .card:not(.plegada) > h2.plegable, details.card[open] > summary {
+    margin-bottom: 14px; border-radius: 15px 15px 0 0; border-bottom: 1px solid var(--line);
+    background: rgba(47, 184, 214, .12);
+  }
+  .card:not(.result):not(.plegada):has(> h2.plegable), details.card[open] {
+    border-left: 4px solid var(--marca); box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+  }
+  .card:not(.plegada):has(> h2.plegable), details.card[open] { padding-bottom: 18px; }
+  /* Apartados dentro de Configuración: más compactos y con otro color, para ver que van dentro */
+  .config > details.card { --py: 12px; --px: 14px; --marca: #6f93a8; margin: 12px 0 0; background: #172b39; }
+  .config > details.card > summary { font-size: 12.5px; background: rgba(255, 255, 255, .03); }
+  .config > details.card[open] > summary { background: rgba(255, 255, 255, .06); }
+  .config > details.card[open] { box-shadow: none; }
   .predet { margin: 12px 0 0; padding: 0; list-style: none; font-size: 15px; }
   .predet li { display: flex; justify-content: space-between; padding: 6px 0; border-top: 1px solid var(--line); }
   .predet li span:last-child { font-weight: 600; }
@@ -149,6 +170,8 @@
   .lista-centros button { flex: none; width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: none; color: var(--text); font-size: 18px; }
   .precio-bot { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 15px; }
   .precio-bot span { flex: 1; min-width: 0; } .precio-bot .field { width: 120px; flex: none; }
+  .resumen-costes { margin-top: 16px; border: 2px solid var(--accent); border-radius: 14px; padding: 12px 14px; background: var(--bg); }
+  .resumen-costes .tit-resumen { margin: 0 0 8px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
   .costes .fila { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: 15px; }
   .costes .fila span:last-child { font-weight: 700; text-align: right; }
   .costes .grande { font-size: 22px; font-weight: 800; color: var(--accent); }
@@ -334,7 +357,7 @@
     </section>
 
     <section class="card">
-      <h2>⚖️ Centro vs. trasvase en casa</h2>
+      <h2>⚖️ Centro vs trasvase en casa</h2>
       <select class="selbib" id="coCmpCentro" aria-label="Centro"></select>
       <h3 class="subtit">Tu botella</h3>
       <select class="selbib" id="coCmpBotella" aria-label="Botella que cargas"></select>
@@ -359,9 +382,12 @@
       <div id="coNodrizas"></div>
       <button class="anadir" id="coAnadirNodriza">＋ Añadir nodriza</button>
       <p class="sub" style="margin:8px 0 0;font-size:13px">Se trasvasa en cascada (de la nodriza con menos presión a la de más) y se repite hasta que la carga ya no da para una inmersión.</p>
+      <div class="resumen-costes costes info">
+        <h3 class="tit-resumen">Resumen análisis costes</h3>
+        <div id="coResultado"></div>
+      </div>
     </section>
 
-    <section id="coResultado" class="card result costes info"></section>
   </div>
 
   <details class="card config" id="configuracion">

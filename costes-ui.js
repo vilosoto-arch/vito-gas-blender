@@ -42,7 +42,6 @@
   const pl = (n, uno, varios) => `${n.toLocaleString("es-ES")} ${n === 1 ? uno : varios}`;
   const fila = (a, b, clase = "") => `<div class="fila${clase ? " " + clase : ""}"><span>${a}</span><span>${b}</span></div>`;
   const aviso = (t) => `<p class="sub" style="margin:4px 0;color:var(--warn)">${t}</p>`;
-  const NOMBRE_MODO = { carga: "precio por carga", o2: "O₂ por litros", he: "helio por litros" };
 
   // ---------- Selectores ----------
   function opcionesCentro(sel) {
@@ -283,14 +282,20 @@
 
     const p = [];
     const nomBot = botella.nombre ? esc(botella.nombre) : `Botella de ${f(botella.v)} L`;
-    p.push(`<p class="resumen">${nomBot}, llega con ${f(num(co.llegaCmp))} bar · ${centro ? esc(centro.nombre) : "sin centro"} · tu botella: ${NOMBRE_MODO[co.modoCmp]} · nodrizas: ${NOMBRE_MODO[modoNod]}.</p>`);
+    p.push(`<p class="resumen">Comparas cargar tu <b>${nomBot}</b> en <b>${centro ? esc(centro.nombre) : "el centro"}</b>
+      con llenarla tú en casa trasvasando desde tus nodrizas.</p>`);
+    // Cómo se ha calculado cada precio, en palabras.
+    const GAS = { o2: "O₂", he: "helio" };
+    const comoSeCobra = (modo, litros) => modo === "carga" ? "precio fijo por carga"
+      : `${f(Math.round(litros))} L de ${GAS[modo]} × ${f(centro?.[modo] ?? 0)} c€/L`;
+    const detalle = (t) => `<small style="display:block;font-weight:400;color:var(--muted);font-size:12.5px">${t}</small>`;
 
     // Centro
     p.push(`<h3>🏪 En el centro (a ${f(botella.pCarga)} bar)</h3>`);
     p.push(fila("Inmersiones por carga", r.centro.inmersiones ? String(r.centro.inmersiones) : "ninguna"));
     if (r.centro.error) p.push(aviso(r.centro.error));
     else {
-      p.push(fila("Cada carga", eur(r.centro.coste)));
+      p.push(fila("Cada carga", eur(r.centro.coste) + detalle(comoSeCobra(co.modoCmp, r.centro.litros))));
       if (r.centro.porInmersion !== undefined) p.push(fila("Por inmersión", `<span class="grande">${eur(r.centro.porInmersion)}</span>`));
     }
 
@@ -309,7 +314,7 @@
       if (c.error) p.push(aviso(c.error));
       else {
         c.nodrizas.forEach((n, i) => p.push(fila(`Rellenar ${n.nombre ? esc(n.nombre) : `nodriza ${i + 1}`} <small style="color:var(--muted)">(queda a ${f(Math.round(n.pFinal))} bar)</small>`,
-          eur(n.coste) + (modoNod !== "carga" ? `<small style="display:block;font-weight:400;color:var(--muted)">${f(Math.round(n.litros))} L</small>` : ""))));
+          eur(n.coste) + detalle(comoSeCobra(modoNod, n.litros)))));
         if (c.nodrizas.length > 1) p.push(fila("Total", eur(c.coste)));
         if (c.porInmersion !== undefined) p.push(fila("Por inmersión", `<span class="grande">${eur(c.porInmersion)}</span>`));
       }
